@@ -100,10 +100,8 @@ export function ConflictDrawer({ index, className }: ConflictDrawerProps) {
             {counts.lecturer > 0
               ? ` · ${counts.lecturer} trường hợp trùng giảng viên`
               : ""}
-            {counts.room > 0
-              ? ` · ${counts.room} trường hợp trùng phòng`
-              : ""}
-            . Các card trên lưới có viền đỏ — chỉnh phân công để hết cảnh báo.
+            {counts.room > 0 ? ` · ${counts.room} trường hợp trùng phòng` : ""}.
+            Các card trên lưới có viền đỏ — chỉnh phân công để hết cảnh báo.
           </DrawerDescription>
         </DrawerHeader>
 

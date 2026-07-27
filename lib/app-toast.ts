@@ -16,22 +16,21 @@ export const appToast = {
   error(message: string, description?: string) {
     toast.error(message, description ? { description } : undefined)
   },
-  /** Cập nhật từ máy chủ (poll / focus) */
-  remoteUpdate(kind: "departments" | "lecturers" | "all") {
-    const label =
-      kind === "departments"
-        ? "khoa / thời khóa biểu"
-        : kind === "lecturers"
-          ? "giảng viên"
-          : "dữ liệu"
+  /**
+   * Cập nhật từ máy chủ (poll / focus).
+   *
+   * `label` là nhãn tiếng Việt do store truyền vào (vd. "giảng viên"), không
+   * còn là union đóng các tên entity. Nhãn thuộc về store mô tả nó, nên thêm
+   * một entity đồng bộ mới không phải sửa file này nữa.
+   */
+  remoteUpdate(label: string) {
     toast.info("Có cập nhật mới", {
       description: `Dữ liệu ${label} vừa được đồng bộ từ máy chủ.`,
       duration: 4500,
     })
   },
   /** Lần đầu tải sync thành công */
-  remoteLoaded(kind: "departments" | "lecturers") {
-    const label = kind === "departments" ? "khoa / lịch" : "giảng viên"
+  remoteLoaded(label: string) {
     toast.success("Đã đồng bộ", {
       description: `Tải dữ liệu ${label} từ máy chủ.`,
       duration: 3000,

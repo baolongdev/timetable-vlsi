@@ -1,34 +1,26 @@
 "use client"
 
 import * as React from "react"
-import Link from "next/link"
 import { useParams } from "next/navigation"
 import {
-  ArrowLeft,
   ArrowRightLeft,
+  FilterX,
   Pencil,
   Plus,
-  Search,
   Trash2,
   UserRound,
 } from "lucide-react"
 
 import { LecturerDeleteDialog } from "@/components/lecturers/lecturer-delete-dialog"
 import { LecturerFormDialog } from "@/components/lecturers/lecturer-form-dialog"
+import { FilterSelect } from "@/components/filters/filter-select"
+import { SearchField } from "@/components/filters/search-field"
 import { PageBreadcrumb } from "@/components/layout/page-breadcrumb"
 import { PageMenubar } from "@/components/layout/page-menubar"
 import { pagePad } from "@/components/timetable/layout"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { SelectGroup, SelectItem } from "@/components/ui/select"
 import {
   Table,
   TableBody,
@@ -73,7 +65,9 @@ export function LecturersView() {
     () =>
       isUnassigned || isGuestOnly
         ? null
-        : departments.find((d) => d.id === deptParam) ?? departments[0] ?? null,
+        : (departments.find((d) => d.id === deptParam) ??
+          departments[0] ??
+          null),
     [departments, deptParam, isUnassigned, isGuestOnly]
   )
 
@@ -89,8 +83,7 @@ export function LecturersView() {
     if (!dept) return lecturers
     return lecturers.filter(
       (l) =>
-        l.departmentId === dept.id ||
-        l.guestDepartmentIds?.includes(dept.id)
+        l.departmentId === dept.id || l.guestDepartmentIds?.includes(dept.id)
     )
   }, [lecturers, dept, isUnassigned, isGuestOnly])
 
@@ -175,18 +168,22 @@ export function LecturersView() {
               ]}
             />
             <div className="flex min-w-0 flex-col gap-1">
-              <h1 className="font-heading truncate text-2xl font-semibold tracking-tight">
+              <h1 className="truncate font-heading text-2xl font-semibold tracking-tight">
                 {pageTitle}
               </h1>
-              <p className="text-sm text-muted-foreground">
-                {pageSubtitle}
-              </p>
+              <p className="text-sm text-muted-foreground">{pageSubtitle}</p>
             </div>
           </div>
           <PageMenubar
             activePage="lecturers"
             departments={departments}
-            currentDeptId={isGuestOnly ? "guest-only" : isUnassigned ? "unassigned" : dept?.id}
+            currentDeptId={
+              isGuestOnly
+                ? "guest-only"
+                : isUnassigned
+                  ? "unassigned"
+                  : dept?.id
+            }
             unassignedCount={
               isUnassigned
                 ? lecturers.filter((l) => !l.departmentId).length
@@ -217,39 +214,53 @@ export function LecturersView() {
 
         {/* Toolbar */}
         <div className="flex flex-col gap-3 border-b border-border/60 pb-4 sm:flex-row sm:items-center">
-          <div data-tour="lecturers-search" className="relative w-full max-w-sm">
-            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
+          <div data-tour="lecturers-search" className="w-full max-w-sm">
+            <SearchField
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onValueChange={setSearch}
               placeholder="Tìm theo tên, vai trò…"
-              className="h-10 rounded-xl pl-9 shadow-none"
+              label="Tìm giảng viên"
             />
           </div>
           <div data-tour="lecturers-filter-role" className="w-full sm:w-auto">
-            <Select
+            <FilterSelect
               value={roleFilter}
-              onValueChange={(value) => setRoleFilter(value ?? "all")}
-              items={{
-                all: "Tất cả vai trò",
-                ...Object.fromEntries(LECTURER_ROLES.map((r) => [r, r])),
-              }}
+              onValueChange={setRoleFilter}
+              resetValue="all"
+              placeholder="Vai trò"
+              clearLabel="Bỏ lọc theo vai trò"
+              className="sm:w-[180px]"
+              alignItemWithTrigger
+              items={[
+                { label: "Tất cả vai trò", value: "all" },
+                ...LECTURER_ROLES.map((r) => ({ label: r, value: r })),
+              ]}
             >
-              <SelectTrigger className="h-10 w-full rounded-xl sm:w-[180px]">
-                <SelectValue placeholder="Vai trò" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  <SelectItem value="all">Tất cả vai trò</SelectItem>
-                  {LECTURER_ROLES.map((role) => (
-                    <SelectItem key={role} value={role}>
-                      {role}
-                    </SelectItem>
-                  ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
+              <SelectGroup>
+                <SelectItem value="all">Tất cả vai trò</SelectItem>
+                {LECTURER_ROLES.map((role) => (
+                  <SelectItem key={role} value={role}>
+                    {role}
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+            </FilterSelect>
           </div>
+
+          {search.trim() !== "" || roleFilter !== "all" ? (
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => {
+                setSearch("")
+                setRoleFilter("all")
+              }}
+              className="h-10 shrink-0 gap-1.5 rounded-xl px-3 text-sm sm:ml-auto"
+            >
+              <FilterX className="size-4 opacity-70" />
+              Xóa lọc
+            </Button>
+          ) : null}
         </div>
 
         {/* Table */}
@@ -262,8 +273,8 @@ export function LecturersView() {
         >
           <Table
             className={cn(
-              "[&_td]:py-2.5 [&_th:first-child]:pl-4 [&_td:first-child]:pl-4",
-              "[&_th:last-child]:pr-4 [&_td:last-child]:pr-4"
+              "[&_td]:py-2.5 [&_td:first-child]:pl-4 [&_th:first-child]:pl-4",
+              "[&_td:last-child]:pr-4 [&_th:last-child]:pr-4"
             )}
           >
             <TableHeader className="sticky top-0 z-10 bg-background shadow-[0_1px_0_0_var(--border)] [&_tr]:border-b-0">
@@ -307,10 +318,10 @@ export function LecturersView() {
                   )?.name
                   return (
                     <TableRow key={lecturer.id}>
-                      <TableCell className="text-center font-mono text-xs tabular-nums text-muted-foreground">
+                      <TableCell className="text-center font-mono text-xs text-muted-foreground tabular-nums">
                         {index + 1}
                       </TableCell>
-                      <TableCell className="hidden font-mono text-xs tabular-nums text-muted-foreground sm:table-cell">
+                      <TableCell className="hidden font-mono text-xs text-muted-foreground tabular-nums sm:table-cell">
                         {lecturer.staffId ?? "—"}
                       </TableCell>
                       <TableCell>
@@ -371,7 +382,9 @@ export function LecturersView() {
                             })}
                           </div>
                         ) : (
-                          <span className="text-xs text-muted-foreground">—</span>
+                          <span className="text-xs text-muted-foreground">
+                            —
+                          </span>
                         )}
                       </TableCell>
                       {!dept ? (
@@ -384,7 +397,7 @@ export function LecturersView() {
                       <TableCell className="hidden text-muted-foreground md:table-cell">
                         {lecturer.email ?? "—"}
                       </TableCell>
-                      <TableCell className="hidden font-mono text-xs tabular-nums text-muted-foreground lg:table-cell">
+                      <TableCell className="hidden font-mono text-xs text-muted-foreground tabular-nums lg:table-cell">
                         {lecturer.phone ?? "—"}
                       </TableCell>
                       <TableCell className="text-right">

@@ -21,7 +21,12 @@ export function TimetableEmpty({ onClear }: TimetableEmptyProps) {
         </p>
       </div>
       {onClear ? (
-        <Button variant="outline" size="sm" className="rounded-xl" onClick={onClear}>
+        <Button
+          variant="outline"
+          size="sm"
+          className="rounded-xl"
+          onClick={onClear}
+        >
           Clear filters
         </Button>
       ) : null}

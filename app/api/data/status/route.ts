@@ -15,7 +15,10 @@ export async function GET() {
   try {
     const updatedAt = await getServerUpdatedAt()
     const res = NextResponse.json({ configured: true, updatedAt })
-    res.headers.set("Cache-Control", "private, max-age=10, stale-while-revalidate=30")
+    res.headers.set(
+      "Cache-Control",
+      "private, max-age=10, stale-while-revalidate=30"
+    )
     res.headers.set("ETag", `"${updatedAt}"`)
     return res
   } catch (e) {

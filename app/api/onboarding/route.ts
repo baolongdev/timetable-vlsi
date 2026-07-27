@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
 
+import { getClientIp, hashClientIp } from "@/lib/client-ip"
 import { TOUR_COOKIE_NAME } from "@/lib/onboarding"
 
 /**
@@ -14,36 +15,11 @@ function getDoneIps(): Set<string> {
   return g.__vlsiTourDoneIps
 }
 
-function getClientIp(request: NextRequest): string {
-  const forwarded = request.headers.get("x-forwarded-for")
-  if (forwarded) {
-    return forwarded.split(",")[0]?.trim() || "unknown"
-  }
-  return (
-    request.headers.get("x-real-ip")?.trim() ||
-    request.headers.get("cf-connecting-ip")?.trim() ||
-    "unknown"
-  )
-}
-
-/** Hash nhẹ — không lưu IP thô */
-function hashIp(ip: string): string {
-  let h = 2166136261
-  for (let i = 0; i < ip.length; i++) {
-    h ^= ip.charCodeAt(i)
-    h = Math.imul(h, 16777619)
-  }
-  return (h >>> 0).toString(16)
-}
-
 /** GET: IP/browser này đã xem tour chưa? */
 export async function GET(request: NextRequest) {
-  const ip = getClientIp(request)
-  const ipHash = hashIp(ip)
+  const ipHash = hashClientIp(getClientIp(request))
   const cookie = request.cookies.get(TOUR_COOKIE_NAME)?.value
-  const doneIps = getDoneIps()
-
-  const alreadyDone = cookie === "1" || doneIps.has(ipHash)
+  const alreadyDone = cookie === "1" || getDoneIps().has(ipHash)
 
   return NextResponse.json({
     showTour: !alreadyDone,
@@ -53,9 +29,7 @@ export async function GET(request: NextRequest) {
 
 /** POST: đánh dấu đã xem tour (cookie + IP) */
 export async function POST(request: NextRequest) {
-  const ip = getClientIp(request)
-  const ipHash = hashIp(ip)
-  getDoneIps().add(ipHash)
+  getDoneIps().add(hashClientIp(getClientIp(request)))
 
   const res = NextResponse.json({ ok: true })
   res.cookies.set(TOUR_COOKIE_NAME, "1", {

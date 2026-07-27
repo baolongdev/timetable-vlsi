@@ -20,16 +20,11 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Separator } from "@/components/ui/separator"
-import {
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-} from "@/components/ui/tabs"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import {
   getPeriodRangeLabel,
   getPeriodSpanLabel,
-} from "@/data/timetable"
+} from "@/data/timetable-constants"
 import { formatLecturerWithStaffId } from "@/lib/lecturer-staff"
 import { useLecturers } from "@/lib/lecturer-store"
 import type { Schedule } from "@/types/timetable"
@@ -118,7 +113,7 @@ export function TimetableDialog({
               <Badge variant="secondary" className="font-mono text-xs">
                 {schedule.className}
               </Badge>
-              <span className="font-mono text-xs tabular-nums text-muted-foreground">
+              <span className="font-mono text-xs text-muted-foreground tabular-nums">
                 {timeRange}
               </span>
               {hasConflicts ? (
@@ -186,9 +181,7 @@ export function TimetableDialog({
               <Row
                 icon={Hash}
                 label="Mã môn"
-                value={
-                  <span className="font-mono">{schedule.courseCode}</span>
-                }
+                value={<span className="font-mono">{schedule.courseCode}</span>}
               />
               <Row icon={MapPin} label="Phòng" value={schedule.room} />
               <Row
@@ -221,9 +214,7 @@ export function TimetableDialog({
               <Row
                 icon={Users}
                 label="Nhóm"
-                value={
-                  <span className="font-mono">{schedule.className}</span>
-                }
+                value={<span className="font-mono">{schedule.className}</span>}
               />
             </TabsContent>
 
@@ -291,9 +282,7 @@ export function TimetableDialog({
               <Row
                 icon={Users}
                 label="Nhóm"
-                value={
-                  <span className="font-mono">{schedule.className}</span>
-                }
+                value={<span className="font-mono">{schedule.className}</span>}
               />
               <Row
                 icon={Users}

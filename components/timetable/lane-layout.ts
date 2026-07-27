@@ -58,8 +58,16 @@ export function layoutDaySchedules(
   return result
 }
 
-/** Max lanes needed across a whole day (for sizing the day column) */
-export function getDayLaneCount(daySchedules: Schedule[]): number {
-  const positioned = layoutDaySchedules(daySchedules)
+/**
+ * Max lanes needed across a whole day (for sizing the day column).
+ *
+ * Nếu đã có kết quả `layoutDaySchedules` thì dùng `laneCountOf` để khỏi
+ * chạy lại thuật toán phân lane lần hai.
+ */
+export function laneCountOf(positioned: PositionedSchedule[]): number {
   return positioned.reduce((max, p) => Math.max(max, p.laneCount), 1)
+}
+
+export function getDayLaneCount(daySchedules: Schedule[]): number {
+  return laneCountOf(layoutDaySchedules(daySchedules))
 }

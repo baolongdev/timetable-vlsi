@@ -7,11 +7,11 @@ import {
   Copy,
   GraduationCap,
   MapPin,
-  MoreHorizontal,
   Pencil,
-  } from "lucide-react"
+} from "lucide-react"
 
-import { getPeriodRangeLabel } from "@/data/timetable"
+import { appToast } from "@/lib/app-toast"
+import { DAYS, getPeriodRangeLabel } from "@/data/timetable-constants"
 import { getLecturerColor } from "@/lib/lecturer-colors"
 import {
   formatLecturerWithStaffId,
@@ -83,7 +83,7 @@ function PersonLine({
       <InfoTooltip label={`${label}: chưa phân công`}>
         <span className="inline-flex max-w-full items-center gap-1.5 text-[13px] text-muted-foreground/60">
           <Icon className="size-3.5 shrink-0 opacity-50" />
-          <span className="truncate italic text-muted-foreground/70">
+          <span className="truncate text-muted-foreground/70 italic">
             Chưa phân công
           </span>
         </span>
@@ -98,9 +98,7 @@ function PersonLine({
       <span className="inline-flex max-w-full items-center gap-1.5 text-[13px] text-muted-foreground">
         <Icon className={cn("size-3.5 shrink-0", color.text)} />
         <span className="flex min-w-0 items-baseline gap-1.5">
-          <span className={cn("truncate font-medium", color.text)}>
-            {name}
-          </span>
+          <span className={cn("truncate font-medium", color.text)}>{name}</span>
           {staffId ? (
             <span
               className={cn(
@@ -156,6 +154,11 @@ export function TimetableCard({
   const lecturerColor = getLecturerColor(schedule.lecturer)
   const lecturerStaffId = getStaffIdByName(schedule.lecturer)
 
+  /** Nhãn cho trình đọc màn hình: "Thứ 3, 07:00 — 09:00" */
+  const dayAndTime = `${
+    DAYS.find((d) => d.day === schedule.day)?.label ?? ""
+  }, ${timeRange}`
+
   const codeGroupLabel = `${schedule.courseCode} · ${schedule.className}`
   const weeksLabel = `Tuần ${schedule.weeks}`
   const teacherLabel = schedule.teacher
@@ -184,31 +187,32 @@ export function TimetableCard({
             : undefined,
         zIndex: 40,
       }
-    : style ?? {}
+    : (style ?? {})
+
+  const openLabel = `${schedule.courseName} — nhóm ${schedule.className}, ${dayAndTime}. Mở chi tiết.`
 
   return (
-    <div
-      role="button"
-      tabIndex={0}
+    /*
+     * Vỏ ngoài là `article` (không tương tác). Hành vi "bấm để mở" nằm ở một
+     * <button> phủ toàn card bên dưới nội dung, còn các nút thao tác là
+     * <button> thật nằm trên. Trước đây vỏ ngoài mang role="button" nhưng
+     * lại chứa button con — HTML/ARIA không cho phép lồng như vậy, trình đọc
+     * màn hình đọc sai và thứ tự tab bị rối.
+     */
+    <article
       data-timetable-card=""
       onClick={onClick}
-      onKeyDown={(e) => {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault()
-          onClick?.()
-        }
-      }}
       onMouseEnter={() => setHover(true)}
       onMouseLeave={() => setHover(false)}
       onFocus={() => setHover(true)}
       onBlur={() => setHover(false)}
       style={layoutStyle}
       className={cn(
-        "group absolute z-10 cursor-pointer select-none text-left outline-none",
+        "group absolute z-10 cursor-pointer text-left select-none",
         "transition-all duration-150 ease-out",
         isExpanded ? "z-40 overflow-visible" : "overflow-hidden hover:z-30",
         "hover:-translate-y-px",
-        "focus-visible:z-40 focus-visible:ring-2 focus-visible:ring-ring/30",
+        "focus-within:z-40",
         className
       )}
     >
@@ -219,20 +223,38 @@ export function TimetableCard({
           "border border-border/80 bg-background p-2.5 shadow-none lg:p-3 xl:p-4",
           "transition-all duration-150 ease-out",
           "group-hover:border-foreground/20 group-hover:shadow-sm",
+          "has-[button:focus-visible]:ring-2 has-[button:focus-visible]:ring-ring/40",
           selected && "border-foreground/30 ring-1 ring-foreground/10",
           hasConflict &&
             "border-destructive/50 ring-1 ring-destructive/25 group-hover:border-destructive/70"
         )}
-        title={hasConflict && conflictHint ? conflictHint : undefined}
       >
+        {/*
+          Điểm dừng tab + nhãn cho trình đọc màn hình, phủ toàn card và nằm
+          DƯỚI nội dung (z-0) nên không chặn tooltip. Không gắn onClick:
+          Enter/Space kích hoạt button sinh sự kiện click, sự kiện đó nổi
+          bọt lên <article> — tránh gọi `onClick` hai lần.
+        */}
+        <button
+          type="button"
+          aria-label={openLabel}
+          tabIndex={0}
+          className="absolute inset-0 z-0 rounded-2xl outline-none"
+        />
+
         {hasConflict ? (
-          <span
-            className="absolute top-2 right-2 z-10 flex size-5 items-center justify-center rounded-full bg-destructive/15 text-destructive"
-            aria-label="Trùng lịch"
-            title={conflictHint || "Trùng lịch"}
-          >
-            <AlertTriangle className="size-3" />
-          </span>
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <span className="absolute top-2 right-2 z-10 flex size-5 items-center justify-center rounded-full bg-destructive/15 text-destructive" />
+              }
+            >
+              <AlertTriangle className="size-3" aria-label="Trùng lịch" />
+            </TooltipTrigger>
+            <TooltipContent className="max-w-xs whitespace-pre-line">
+              {conflictHint || "Trùng lịch"}
+            </TooltipContent>
+          </Tooltip>
         ) : null}
         <div
           data-export-exclude="true"
@@ -245,6 +267,10 @@ export function TimetableCard({
             (isSingle || isDouble) && "hidden group-hover:flex"
           )}
         >
+          {/*
+            Bỏ nút "Xem chi tiết" trùng chức năng với vùng bấm chính và với
+            nút "Phân công" — cả ba trước đây gọi cùng một `onClick`.
+          */}
           <Tooltip>
             <TooltipTrigger
               render={
@@ -252,32 +278,8 @@ export function TimetableCard({
                   variant="ghost"
                   size="icon-xs"
                   className="bg-background/90"
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    onClick?.()
-                  }}
-                  aria-label="Xem chi tiết"
-                />
-              }
-            >
-              <MoreHorizontal />
-            </TooltipTrigger>
-            <TooltipContent side="right" sideOffset={12} align="center">
-              Xem chi tiết
-            </TooltipContent>
-          </Tooltip>
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  className="bg-background/90"
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    onClick?.()
-                  }}
-                  aria-label="Phân công cán bộ"
+                  // Không cần onClick riêng — click nổi bọt lên <article>
+                  aria-label={`Phân công cán bộ cho nhóm ${schedule.className}`}
                 />
               }
             >
@@ -295,12 +297,14 @@ export function TimetableCard({
                   size="icon-xs"
                   className="bg-background/90"
                   onClick={(e) => {
+                    // Không để nổi bọt lên <article> (sẽ mở dialog chi tiết)
                     e.stopPropagation()
                     void navigator.clipboard?.writeText(
                       `${schedule.courseCode} ${schedule.courseName}`
                     )
+                    appToast.success("Đã copy", schedule.courseCode)
                   }}
-                  aria-label="Copy mã môn"
+                  aria-label={`Copy mã và tên môn ${schedule.courseCode}`}
                 />
               }
             >
@@ -315,7 +319,8 @@ export function TimetableCard({
         {/* Shared padding + type scale with 3–4 period cards */}
         <div
           className={cn(
-            "flex min-h-0 flex-1 flex-col gap-1.5",
+            // z-10: nằm trên nút phủ toàn card để tooltip vẫn hover được
+            "relative z-10 flex min-h-0 flex-1 flex-col gap-1.5",
             !isExpanded && "overflow-hidden",
             (isSingle || isDouble) && "justify-center"
           )}
@@ -346,7 +351,7 @@ export function TimetableCard({
                 <span className="inline-flex max-w-full flex-wrap items-center gap-1.5">
                   <Badge
                     variant="outline"
-                    className="h-5 border-border/70 font-mono text-[11px] font-medium tabular-nums text-muted-foreground"
+                    className="h-5 border-border/70 font-mono text-[11px] font-medium text-muted-foreground tabular-nums"
                   >
                     {schedule.courseCode}
                   </Badge>
@@ -372,10 +377,7 @@ export function TimetableCard({
                   />
                   <span className="flex min-w-0 items-baseline gap-1.5">
                     <span
-                      className={cn(
-                        "truncate font-medium",
-                        lecturerColor.text
-                      )}
+                      className={cn("truncate font-medium", lecturerColor.text)}
                     >
                       {schedule.lecturer}
                     </span>
@@ -411,7 +413,7 @@ export function TimetableCard({
                 <span className="inline-flex max-w-full flex-wrap items-center gap-1.5">
                   <Badge
                     variant="outline"
-                    className="h-5 border-border/70 font-mono text-[11px] font-medium tabular-nums text-muted-foreground"
+                    className="h-5 border-border/70 font-mono text-[11px] font-medium text-muted-foreground tabular-nums"
                   >
                     {schedule.courseCode}
                   </Badge>
@@ -425,7 +427,7 @@ export function TimetableCard({
                   <span className="text-[11px] text-border">·</span>
                   <Badge
                     variant="outline"
-                    className="h-5 border-border/70 font-mono text-[10px] tabular-nums text-muted-foreground"
+                    className="h-5 border-border/70 font-mono text-[10px] text-muted-foreground tabular-nums"
                   >
                     {weeksLabel}
                   </Badge>
@@ -454,6 +456,6 @@ export function TimetableCard({
           )}
         </div>
       </div>
-    </div>
+    </article>
   )
 }

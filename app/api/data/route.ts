@@ -1,27 +1,28 @@
 import { NextRequest, NextResponse } from "next/server"
 
+import { guardRead } from "@/lib/api-guard"
 import {
-  getServerUpdatedAt,
-  hasMongo,
+  getServerMeta,
+  loadAllCouncilBatches,
   loadAllDepartments,
   loadAllLecturers,
 } from "@/lib/mongo"
 
 export const dynamic = "force-dynamic"
 
-/** GET /api/data — full snapshot; ?since=ms → 304 nếu không đổi */
+/**
+ * GET /api/data — full snapshot dùng chung cho cả departments và lecturers.
+ * `?since=ms` → 304 nếu không có gì đổi kể từ mốc đó.
+ */
 export async function GET(request: NextRequest) {
-  if (!hasMongo()) {
-    return NextResponse.json(
-      { error: "mongo_not_configured", configured: false },
-      { status: 503 }
-    )
-  }
+  const denied = guardRead()
+  if (denied) return denied
 
   try {
     const sinceRaw = request.nextUrl.searchParams.get("since")
     const since = sinceRaw ? Number(sinceRaw) : 0
-    const updatedAt = await getServerUpdatedAt()
+    const meta = await getServerMeta()
+    const { updatedAt } = meta
 
     if (since > 0 && updatedAt > 0 && updatedAt <= since) {
       return new NextResponse(null, {
@@ -33,16 +34,22 @@ export async function GET(request: NextRequest) {
       })
     }
 
-    const [departments, lecturers] = await Promise.all([
+    const [departments, lecturers, councils] = await Promise.all([
       loadAllDepartments(),
       loadAllLecturers(),
+      loadAllCouncilBatches(),
     ])
 
+    const now = Date.now()
     const res = NextResponse.json({
       configured: true,
       departments,
       lecturers,
-      updatedAt: updatedAt || Date.now(),
+      councils,
+      departmentsAt: meta.departmentsAt || now,
+      lecturersAt: meta.lecturersAt || now,
+      councilsAt: meta.councilsAt || now,
+      updatedAt: updatedAt || now,
     })
     res.headers.set(
       "Cache-Control",

@@ -1,10 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
 
-import {
-  getClientIp,
-  hashClientIp,
-  shortClientLabel,
-} from "@/lib/client-ip"
+import { getClientIp, hashClientIp, shortClientLabel } from "@/lib/client-ip"
 import { hasMongo, presenceCol, type PresenceDoc } from "@/lib/mongo"
 import type { PresenceUser } from "@/types/presence"
 
@@ -12,7 +8,12 @@ export const dynamic = "force-dynamic"
 
 /** Coi online nếu heartbeat trong khoảng này */
 const ONLINE_MS = 90_000
-/** Dọn bản ghi cũ hơn */
+/**
+ * Doc hết hạn sau khoảng này. Việc dọn do TTL index của Mongo lo
+ * (xem `ensurePresenceIndexes` trong lib/mongo.ts) — route handler KHÔNG
+ * chạy deleteMany nữa, trước đây mỗi heartbeat 12s của mỗi client đều kích
+ * hoạt một lệnh xóa quét cả collection.
+ */
 const STALE_MS = 180_000
 
 function toUser(doc: PresenceDoc, selfDeviceId: string | null): PresenceUser {
@@ -43,7 +44,6 @@ async function listOnline(
 ): Promise<PresenceUser[]> {
   const col = await presenceCol()
   const now = Date.now()
-  await col.deleteMany({ lastSeen: { $lt: now - STALE_MS } })
 
   const docs = await col
     .find({ lastSeen: { $gte: now - ONLINE_MS } })
@@ -141,16 +141,9 @@ export async function POST(request: NextRequest) {
       anonymous: anonymous || displayName === "Ẩn danh",
       path,
       lastSeen: now,
+      expiresAt: new Date(now + STALE_MS),
     }
     await col.replaceOne({ _id: deviceId }, doc, { upsert: true })
-
-    // Dọn schema cũ (1 IP = 1 doc, hoặc sessionId)
-    await col.deleteMany({
-      $or: [
-        { clientKey: { $exists: true }, deviceId: { $exists: false } },
-        { sessionId: { $exists: true }, deviceId: { $exists: false } },
-      ],
-    } as never)
 
     const users = await listOnline(deviceId)
 
@@ -177,8 +170,7 @@ export async function DELETE(request: NextRequest) {
   }
 
   try {
-    let deviceId =
-      request.nextUrl.searchParams.get("deviceId")?.trim() || ""
+    let deviceId = request.nextUrl.searchParams.get("deviceId")?.trim() || ""
     if (!deviceId) {
       try {
         const body = (await request.json()) as { deviceId?: string }

@@ -26,11 +26,28 @@ export type ImportedSection = {
 
 /** Phân công do người dùng chọn trên UI, key = `${code}-${group}` */
 export type Assignment = {
-  /** @deprecated Không dùng CB phụ trách */
-  lead?: string
   /** Cán bộ giảng dạy */
   teacher?: string
 }
+
+/**
+ * Danh sách thuộc tính phân công được phép ghi qua API.
+ *
+ * `satisfies` khiến danh sách này KHÔNG THỂ lệch khỏi `Assignment`: gõ sai
+ * tên hoặc để lại tên đã bỏ là lỗi biên dịch. Route `PATCH .../assign` lặp
+ * theo danh sách này thay vì hardcode `assignments.<key>.teacher`, nên thêm
+ * một thuộc tính (vd. ghi chú, phòng ghi đè) chỉ cần khai báo ở hai chỗ
+ * trong file này — route không phải sửa nữa.
+ *
+ * Trước đây thiếu seam này thì một thuộc tính mới sẽ ghi được vào
+ * localStorage, hiển thị bình thường, rồi bị xoá ở vòng poll kế tiếp — không
+ * một lỗi biên dịch nào.
+ */
+export const ASSIGNMENT_FIELDS = [
+  "teacher",
+] as const satisfies readonly (keyof Assignment)[]
+
+export type AssignmentField = (typeof ASSIGNMENT_FIELDS)[number]
 
 export type ImportState = {
   fileName: string | null

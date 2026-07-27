@@ -1,51 +1,49 @@
 /**
  * MongoDB client — serverless-safe (cache trên globalThis).
- * Chỉ dùng phía server (Route Handlers / RSC).
+ * Chỉ dùng phía server (Route Handlers / RSC) — `server-only` chặn build
+ * nếu lỡ import từ client component.
  */
-import { MongoClient, type Db, type Collection } from "mongodb"
-import { unstable_cache, revalidateTag } from "next/cache"
+import "server-only"
 
+import { MongoClient, type Db, type Collection } from "mongodb"
+import { revalidateTag } from "next/cache"
+
+import type { CouncilBatch } from "@/types/council"
 import type { Department } from "@/types/department"
-import type { Assignment, ImportedSection } from "@/types/import"
 import type { Lecturer } from "@/types/lecturer"
 
-export type DepartmentDoc = {
-  _id: string
-  id: string
-  name: string
-  fileName: string
-  uploadedAt: number
-  sections: ImportedSection[]
-  assignments: Record<string, Assignment>
-  updatedAt: number
-}
-
-export type LecturerDoc = Lecturer & {
-  _id: string
-  updatedAt: number
-}
-
-export type SyncMetaDoc = {
-  _id: "global"
-  departmentsAt: number
-  lecturersAt: number
-}
-
 /**
- * Presence — 1 doc / thiết bị (deviceId).
- * networkKey = hash IP (server gán) để biết cùng mạng, không gộp người.
+ * Kiểu document + hàm ánh xạ nằm ở `lib/mongo-mappers.ts` (hàm thuần, test
+ * được). Re-export ở đây để mọi nơi vẫn `import { ... } from "@/lib/mongo"`
+ * như cũ.
  */
-export type PresenceDoc = {
-  /** = deviceId */
-  _id: string
-  deviceId: string
-  /** hash IP — không tin client */
-  networkKey: string
-  displayName: string
-  anonymous: boolean
-  path?: string
-  lastSeen: number
-}
+export type {
+  CouncilBatchDoc,
+  DepartmentDoc,
+  LecturerDoc,
+  PresenceDoc,
+  StoredLecturerDoc,
+  SyncMetaDoc,
+} from "@/lib/mongo-mappers"
+export {
+  councilBatchToDoc,
+  departmentToDoc,
+  docToCouncilBatch,
+  docToDepartment,
+  docToLecturer,
+  lecturerToDoc,
+} from "@/lib/mongo-mappers"
+
+import {
+  docToCouncilBatch,
+  docToDepartment,
+  docToLecturer,
+  type CouncilBatchDoc,
+  type DepartmentDoc,
+  type LecturerDoc,
+  type PresenceDoc,
+  type SyncMetaDoc,
+} from "@/lib/mongo-mappers"
 
 const DEFAULT_DB = "timetable-vlsi"
 
@@ -103,67 +101,41 @@ export async function syncMetaCol(): Promise<Collection<SyncMetaDoc>> {
   return db.collection<SyncMetaDoc>("sync_meta")
 }
 
+/**
+ * Presence dùng TTL index để Mongo TỰ xóa doc quá hạn — không cần
+ * `deleteMany` thủ công ở mỗi request nữa.
+ *
+ * TTL của Mongo chạy trên field kiểu Date, trong khi `lastSeen` là số ms
+ * (client so sánh số cho tiện). Vì vậy doc mang thêm `expiresAt: Date`
+ * chỉ để phục vụ index này.
+ */
+let presenceIndexReady: Promise<void> | null = null
+
+async function ensurePresenceIndexes(col: Collection<PresenceDoc>) {
+  if (!presenceIndexReady) {
+    presenceIndexReady = (async () => {
+      await col.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 })
+      await col.createIndex({ lastSeen: -1 })
+    })().catch((e) => {
+      // Index lỗi (quyền hạn / đang tạo) không được làm chết request
+      console.error("[mongo] ensurePresenceIndexes", e)
+      presenceIndexReady = null
+    })
+  }
+  return presenceIndexReady
+}
+
 export async function presenceCol(): Promise<Collection<PresenceDoc>> {
   const db = await getMongoDb()
-  return db.collection<PresenceDoc>("presence")
-}
-
-export function departmentToDoc(dept: Department, updatedAt = Date.now()): DepartmentDoc {
-  return {
-    _id: dept.id,
-    id: dept.id,
-    name: dept.name,
-    fileName: dept.fileName,
-    uploadedAt: dept.uploadedAt,
-    sections: dept.sections,
-    assignments: dept.assignments,
-    updatedAt,
-  }
-}
-
-export function docToDepartment(doc: DepartmentDoc): Department {
-  return {
-    id: doc.id,
-    name: doc.name,
-    fileName: doc.fileName,
-    uploadedAt: doc.uploadedAt,
-    sections: doc.sections ?? [],
-    assignments: doc.assignments ?? {},
-  }
-}
-
-export function lecturerToDoc(l: Lecturer, updatedAt = Date.now()): LecturerDoc {
-  return {
-    _id: l.id,
-    id: l.id,
-    staffId: l.staffId,
-    name: l.name,
-    role: l.role,
-    departmentId: l.departmentId,
-    guestDepartmentIds: l.guestDepartmentIds ?? [],
-    email: l.email,
-    phone: l.phone,
-    note: l.note,
-    updatedAt,
-  }
-}
-
-export function docToLecturer(doc: LecturerDoc): Lecturer {
-  return {
-    id: doc.id,
-    staffId: doc.staffId ?? "",
-    name: doc.name,
-    role: doc.role,
-    departmentId: doc.departmentId ?? "",
-    guestDepartmentIds: doc.guestDepartmentIds ?? [],
-    email: doc.email,
-    phone: doc.phone,
-    note: doc.note,
-  }
+  const col = db.collection<PresenceDoc>("presence")
+  await ensurePresenceIndexes(col)
+  return col
 }
 
 export async function touchMeta(
-  patch: Partial<Pick<SyncMetaDoc, "departmentsAt" | "lecturersAt">>
+  patch: Partial<
+    Pick<SyncMetaDoc, "departmentsAt" | "lecturersAt" | "councilsAt">
+  >
 ): Promise<void> {
   const col = await syncMetaCol()
   const now = Date.now()
@@ -172,6 +144,7 @@ export async function touchMeta(
     _id: "global",
     departmentsAt: patch.departmentsAt ?? existing?.departmentsAt ?? now,
     lecturersAt: patch.lecturersAt ?? existing?.lecturersAt ?? now,
+    councilsAt: patch.councilsAt ?? existing?.councilsAt ?? now,
   }
   // Cast: driver WithoutId<> conflict with custom string _id
   await col.replaceOne({ _id: "global" }, doc as never, { upsert: true })
@@ -180,6 +153,19 @@ export async function touchMeta(
 export async function getMeta(): Promise<SyncMetaDoc | null> {
   const col = await syncMetaCol()
   return col.findOne({ _id: "global" })
+}
+
+export async function councilsCol(): Promise<Collection<CouncilBatchDoc>> {
+  const db = await getMongoDb()
+  return db.collection<CouncilBatchDoc>("councils")
+}
+
+export async function loadAllCouncilBatches(): Promise<CouncilBatch[]> {
+  return getCached("councils-all", 8_000, async () => {
+    const col = await councilsCol()
+    const docs = await col.find({}).sort({ uploadedAt: -1 }).toArray()
+    return docs.map(docToCouncilBatch)
+  })
 }
 
 export async function loadAllDepartments(): Promise<Department[]> {
@@ -194,41 +180,75 @@ export async function loadAllLecturers(): Promise<Lecturer[]> {
   return getCached("lecturers-all", 8_000, async () => {
     const col = await lecturersCol()
     const docs = await col.find({}).toArray()
-    return docs
-      .map(docToLecturer)
-      .sort((a, b) => {
-        const na = Number(a.id)
-        const nb = Number(b.id)
-        if (Number.isFinite(na) && Number.isFinite(nb)) return na - nb
-        return a.name.localeCompare(b.name, "vi")
-      })
+    return docs.map(docToLecturer).sort((a, b) => {
+      const na = Number(a.id)
+      const nb = Number(b.id)
+      if (Number.isFinite(na) && Number.isFinite(nb)) return na - nb
+      return a.name.localeCompare(b.name, "vi")
+    })
+  })
+}
+
+export type ServerMeta = {
+  departmentsAt: number
+  lecturersAt: number
+  councilsAt: number
+  /** max của các mốc trên */
+  updatedAt: number
+}
+
+/**
+ * Mốc thay đổi của TỪNG loại dữ liệu.
+ *
+ * Tách riêng từng mốc là quan trọng: mỗi store phía client đồng bộ độc lập,
+ * nếu dùng chung một `updatedAt` thì sửa giảng viên sẽ làm store khoa tưởng
+ * mình cũ và ngược lại.
+ */
+export async function getServerMeta(): Promise<ServerMeta> {
+  return getCached("server-meta", 3_000, async () => {
+    const meta = await getMeta()
+    if (meta) {
+      const departmentsAt = meta.departmentsAt || 0
+      const lecturersAt = meta.lecturersAt || 0
+      const councilsAt = meta.councilsAt || 0
+      return {
+        departmentsAt,
+        lecturersAt,
+        councilsAt,
+        updatedAt: Math.max(departmentsAt, lecturersAt, councilsAt),
+      }
+    }
+    // Chưa có doc meta (DB cũ) → suy ra từ updatedAt lớn nhất mỗi collection
+    const latest = async (col: Collection<{ updatedAt: number }>) => {
+      const [doc] = await col
+        .find({}, { projection: { updatedAt: 1 } })
+        .sort({ updatedAt: -1 })
+        .limit(1)
+        .toArray()
+      return doc?.updatedAt ?? 0
+    }
+    const [departmentsAt, lecturersAt, councilsAt] = await Promise.all([
+      departmentsCol().then((c) =>
+        latest(c as unknown as Collection<{ updatedAt: number }>)
+      ),
+      lecturersCol().then((c) =>
+        latest(c as unknown as Collection<{ updatedAt: number }>)
+      ),
+      councilsCol().then((c) =>
+        latest(c as unknown as Collection<{ updatedAt: number }>)
+      ),
+    ])
+    return {
+      departmentsAt,
+      lecturersAt,
+      councilsAt,
+      updatedAt: Math.max(departmentsAt, lecturersAt, councilsAt),
+    }
   })
 }
 
 export async function getServerUpdatedAt(): Promise<number> {
-  return getCached("server-updated-at", 3_000, async () => {
-    const meta = await getMeta()
-    if (meta) {
-      return Math.max(meta.departmentsAt || 0, meta.lecturersAt || 0)
-    }
-    const [depts, lecs] = await Promise.all([
-      departmentsCol().then((c) =>
-        c
-          .find({}, { projection: { updatedAt: 1 } })
-          .sort({ updatedAt: -1 })
-          .limit(1)
-          .toArray()
-      ),
-      lecturersCol().then((c) =>
-        c
-          .find({}, { projection: { updatedAt: 1 } })
-          .sort({ updatedAt: -1 })
-          .limit(1)
-          .toArray()
-      ),
-    ])
-    return Math.max(depts[0]?.updatedAt ?? 0, lecs[0]?.updatedAt ?? 0)
-  })
+  return (await getServerMeta()).updatedAt
 }
 
 // ── In-memory cache (globalThis singleton) ──────────────────────────

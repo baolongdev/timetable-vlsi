@@ -53,9 +53,7 @@ type CourseFormDialogProps = {
 /** Lecturers grouped by role, in LECTURER_ROLES order (empty roles omitted) */
 const lecturerGroups = LECTURER_ROLES.map((role) => ({
   value: role,
-  items: initialLecturers
-    .filter((l) => l.role === role)
-    .map((l) => l.name),
+  items: initialLecturers.filter((l) => l.role === role).map((l) => l.name),
 })).filter((group) => group.items.length > 0)
 
 const LEAD_PLACEHOLDER = "Chọn giảng viên phụ trách…"
@@ -96,7 +94,7 @@ function LecturerSingleSelect({
       </SelectTrigger>
       <SelectContent
         alignItemWithTrigger={false}
-        className="min-w-(--anchor-width) max-w-80"
+        className="max-w-80 min-w-(--anchor-width)"
       >
         <SelectGroup>
           <SelectItem value={LEAD_EMPTY}>{LEAD_PLACEHOLDER}</SelectItem>
@@ -153,7 +151,7 @@ function LecturerMultiSelect({
       </ComboboxChips>
       <ComboboxContent
         anchor={anchor}
-        className="w-auto min-w-(--anchor-width) max-w-80"
+        className="w-auto max-w-80 min-w-(--anchor-width)"
       >
         <ComboboxEmpty>Không tìm thấy giảng viên.</ComboboxEmpty>
         <ComboboxList>
@@ -191,20 +189,25 @@ export function CourseFormDialog({
   const [name, setName] = React.useState("")
   const [leadLecturer, setLeadLecturer] = React.useState<string | null>(null)
   const [theoryLecturers, setTheoryLecturers] = React.useState<string[]>([])
-  const [practiceLecturers, setPracticeLecturers] = React.useState<string[]>(
-    []
-  )
+  const [practiceLecturers, setPracticeLecturers] = React.useState<string[]>([])
   const [error, setError] = React.useState<string | null>(null)
 
-  React.useEffect(() => {
-    if (!open) return
+  /**
+   * Nạp form từ `course` mỗi khi dialog mở (hoặc đổi sang môn khác).
+   * Điều chỉnh state trong render thay vì effect: effect sẽ render một lượt
+   * với dữ liệu của môn trước rồi mới ghi đè.
+   */
+  const formKey = open ? (course?.id ?? "new") : ""
+  const [prevFormKey, setPrevFormKey] = React.useState(formKey)
+  if (prevFormKey !== formKey) {
+    setPrevFormKey(formKey)
     setCode(course?.code ?? "")
     setName(course?.name ?? "")
     setLeadLecturer(course?.leadLecturer ?? null)
     setTheoryLecturers(course?.theoryLecturers ?? [])
     setPracticeLecturers(course?.practiceLecturers ?? [])
     setError(null)
-  }, [open, course])
+  }
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()

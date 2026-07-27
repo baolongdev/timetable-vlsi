@@ -5,11 +5,7 @@ export const TOUR_PAGES_KEY = "vlsi-tour-pages-v1"
 export const TOUR_COOKIE_NAME = "vlsi_tour_v1"
 
 export type TourPage =
-  | "home"
-  | "departments"
-  | "timetable"
-  | "courses"
-  | "lecturers"
+  "home" | "departments" | "timetable" | "courses" | "lecturers"
 
 export function resolveTourPage(pathname: string): TourPage | null {
   if (!pathname || pathname === "/") return "home"

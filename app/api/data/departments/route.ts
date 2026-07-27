@@ -1,10 +1,9 @@
 import { NextRequest, NextResponse } from "next/server"
 
-import { requestHasValidPolicyPassword } from "@/lib/dept-policy"
+import { guardRead, guardWrite } from "@/lib/api-guard"
 import {
   departmentToDoc,
   departmentsCol,
-  hasMongo,
   invalidateQueryCache,
   loadAllDepartments,
   touchMeta,
@@ -18,6 +17,7 @@ function isDepartment(v: unknown): v is Department {
   const d = v as Department
   return (
     typeof d.id === "string" &&
+    d.id.length > 0 &&
     typeof d.name === "string" &&
     Array.isArray(d.sections) &&
     typeof d.assignments === "object" &&
@@ -25,14 +25,13 @@ function isDepartment(v: unknown): v is Department {
   )
 }
 
-/** PUT — sync danh sách khoa.
- *  Xóa khoa khỏi server chỉ khi có mật khẩu policy (tránh wipe qua sync).
- *  Không có pass: chỉ upsert, không delete.
+/**
+ * PUT — sync danh sách khoa (cần mật khẩu policy).
+ * Xóa khoa vắng mặt khỏi server, vì client đã được xác thực.
  */
 export async function PUT(request: NextRequest) {
-  if (!hasMongo()) {
-    return NextResponse.json({ error: "mongo_not_configured" }, { status: 503 })
-  }
+  const denied = guardWrite(request)
+  if (denied) return denied
 
   try {
     const body = (await request.json()) as { departments?: unknown }
@@ -41,17 +40,14 @@ export async function PUT(request: NextRequest) {
       return NextResponse.json({ error: "invalid_body" }, { status: 400 })
     }
 
-    const canDelete = requestHasValidPolicyPassword(request.headers)
     const now = Date.now()
     const col = await departmentsCol()
     const ids = new Set(list.map((d) => d.id))
 
-    if (canDelete) {
-      if (ids.size === 0) {
-        await col.deleteMany({})
-      } else {
-        await col.deleteMany({ _id: { $nin: [...ids] } })
-      }
+    if (ids.size === 0) {
+      await col.deleteMany({})
+    } else {
+      await col.deleteMany({ _id: { $nin: [...ids] } })
     }
 
     if (list.length > 0) {
@@ -71,7 +67,6 @@ export async function PUT(request: NextRequest) {
       ok: true,
       updatedAt: now,
       count: list.length,
-      deletedMissing: canDelete,
     })
   } catch (e) {
     console.error("[api/data/departments PUT]", e)
@@ -81,13 +76,8 @@ export async function PUT(request: NextRequest) {
 
 /** POST — upsert một khoa (cần mật khẩu policy) */
 export async function POST(request: NextRequest) {
-  if (!hasMongo()) {
-    return NextResponse.json({ error: "mongo_not_configured" }, { status: 503 })
-  }
-
-  if (!requestHasValidPolicyPassword(request.headers)) {
-    return NextResponse.json({ error: "policy_password_required" }, { status: 401 })
-  }
+  const denied = guardWrite(request)
+  if (denied) return denied
 
   try {
     const body = (await request.json()) as { department?: unknown }
@@ -97,11 +87,9 @@ export async function POST(request: NextRequest) {
     const dept = body.department
     const now = Date.now()
     const col = await departmentsCol()
-    await col.replaceOne(
-      { _id: dept.id },
-      departmentToDoc(dept, now),
-      { upsert: true }
-    )
+    await col.replaceOne({ _id: dept.id }, departmentToDoc(dept, now), {
+      upsert: true,
+    })
     await touchMeta({ departmentsAt: now })
     invalidateQueryCache()
     return NextResponse.json({ ok: true, updatedAt: now, id: dept.id })
@@ -113,9 +101,8 @@ export async function POST(request: NextRequest) {
 
 /** GET — chỉ departments */
 export async function GET() {
-  if (!hasMongo()) {
-    return NextResponse.json({ error: "mongo_not_configured" }, { status: 503 })
-  }
+  const denied = guardRead()
+  if (denied) return denied
   try {
     const departments = await loadAllDepartments()
     const res = NextResponse.json({ departments })

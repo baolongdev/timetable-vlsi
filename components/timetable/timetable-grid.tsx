@@ -9,13 +9,13 @@ import {
   periodOffsetStyle,
 } from "@/components/timetable/layout"
 import {
-  getDayLaneCount,
+  laneCountOf,
   layoutDaySchedules,
 } from "@/components/timetable/lane-layout"
 import { PeriodColumn } from "@/components/timetable/period-column"
 import { TimetableCard } from "@/components/timetable/timetable-card"
 import { TimetableCell } from "@/components/timetable/timetable-cell"
-import { DAYS, PERIOD_HEIGHT, PERIODS } from "@/data/timetable"
+import { DAYS, PERIOD_HEIGHT, PERIODS } from "@/data/timetable-constants"
 import type { DayInfo, Schedule } from "@/types/timetable"
 
 type PeriodRange = { start: number; end: number }
@@ -47,15 +47,81 @@ type TimetableGridProps = {
 /** Fixed width (px) of ONE lane — every card renders the same width */
 const LANE_WIDTH = 240
 
-/** Context cho LazyCard — IntersectionObserver dùng scroll container làm root */
-const ScrollCtx = React.createContext<React.RefObject<HTMLDivElement | null>>(
-  { current: null }
-)
+/** Nạp card khi còn cách viewport dưới ngưỡng này */
+const LOAD_MARGIN = "400px"
+/** Chỉ tháo card khi đã ra xa hơn ngưỡng này — dải trễ tránh nạp/tháo liên tục */
+const UNLOAD_MARGIN = "1000px"
+
+type CardObserver = {
+  /** Theo dõi một phần tử; trả về hàm hủy theo dõi */
+  observe: (el: Element, onChange: (visible: boolean) => void) => () => void
+  dispose: () => void
+}
 
 /**
- * Lazy-load wrapper: card chỉ render vào DOM khi scroll tới gần (±200px).
- * Khi cuộn ra xa (>500px) thì unload về skeleton để giải phóng DOM.
- * Placeholder giữ vị trí CSS (absolute + top/height %) để layout không nhảy.
+ * Một cặp IntersectionObserver dùng chung cho TOÀN BỘ card trong grid.
+ * Trước đây mỗi card tự tạo observer riêng (144 nhóm = 144 observer) và tạo
+ * lại mỗi lần đổi trạng thái hiển thị.
+ *
+ * Root là viewport (`null`), không phải container cuộn: lưới vốn chiếm gần
+ * trọn màn hình nên kết quả tương đương, mà lại không cần đọc ref lúc render.
+ */
+function createCardObserver(): CardObserver {
+  const listeners = new Map<Element, (visible: boolean) => void>()
+  let loadIO: IntersectionObserver | null = null
+  let unloadIO: IntersectionObserver | null = null
+
+  const ensure = () => {
+    if (loadIO && unloadIO) return
+    loadIO = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) {
+          if (e.isIntersecting) listeners.get(e.target)?.(true)
+        }
+      },
+      { rootMargin: LOAD_MARGIN }
+    )
+    unloadIO = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) {
+          if (!e.isIntersecting) listeners.get(e.target)?.(false)
+        }
+      },
+      { rootMargin: UNLOAD_MARGIN }
+    )
+  }
+
+  return {
+    observe(el, onChange) {
+      ensure()
+      listeners.set(el, onChange)
+      loadIO?.observe(el)
+      unloadIO?.observe(el)
+      return () => {
+        listeners.delete(el)
+        loadIO?.unobserve(el)
+        unloadIO?.unobserve(el)
+      }
+    },
+    dispose() {
+      loadIO?.disconnect()
+      unloadIO?.disconnect()
+      loadIO = null
+      unloadIO = null
+      listeners.clear()
+    },
+  }
+}
+
+const CardObserverCtx = React.createContext<CardObserver | null>(null)
+
+/**
+ * Lazy-load wrapper: card chỉ vào DOM khi cuộn tới gần, và được tháo ra khi
+ * cuộn đi đủ xa.
+ *
+ * Phần tử mang `ref` (sentinel) LUÔN được mount và giữ đúng hình học của
+ * card — nếu nó biến mất lúc card hiện thì observer mất mục tiêu và cơ chế
+ * tháo sẽ không bao giờ chạy.
  */
 function LazyCard({
   style,
@@ -66,53 +132,33 @@ function LazyCard({
 }) {
   const ref = React.useRef<HTMLDivElement>(null)
   const [visible, setVisible] = React.useState(false)
-  const rootRef = React.useContext(ScrollCtx)
+  const observer = React.useContext(CardObserverCtx)
 
   React.useEffect(() => {
     const el = ref.current
-    if (!el) return
+    if (!el || !observer) return
+    return observer.observe(el, setVisible)
+  }, [observer])
 
-    const io = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting) {
-          setVisible(true)
-        } else if (visible) {
-          // Unload khi cuộn ra xa — giữ DOM nhẹ
-          const rect = entry.boundingClientRect
-          const root = rootRef.current
-          if (root) {
-            const rootRect = root.getBoundingClientRect()
-            const dist =
-              Math.max(0, rootRect.top - rect.bottom) +
-              Math.max(0, rect.top - rootRect.bottom) +
-              Math.max(0, rootRect.left - rect.right) +
-              Math.max(0, rect.left - rootRect.right)
-            if (dist > 500) setVisible(false)
-          }
-        }
-      },
-      { root: rootRef.current, rootMargin: "300px" }
-    )
-    io.observe(el)
-    return () => io.disconnect()
-  }, [visible, rootRef])
-
-  if (!visible) {
-    return (
+  return (
+    <>
       <div
         ref={ref}
         style={style}
-        className="pointer-events-none absolute z-10"
+        aria-hidden={visible}
+        className="pointer-events-none absolute z-0"
       >
-        <div className="flex h-full flex-col gap-2 rounded-2xl border border-border/40 bg-muted/20 p-3">
-          <div className="h-3.5 w-3/4 animate-pulse rounded-md bg-muted/50" />
-          <div className="h-3 w-1/2 animate-pulse rounded-md bg-muted/40" />
-          <div className="mt-auto h-3 w-2/3 animate-pulse rounded-md bg-muted/30" />
-        </div>
+        {visible ? null : (
+          <div className="flex h-full flex-col gap-2 rounded-2xl border border-border/40 bg-muted/20 p-3">
+            <div className="h-3.5 w-3/4 animate-pulse rounded-md bg-muted/50" />
+            <div className="h-3 w-1/2 animate-pulse rounded-md bg-muted/40" />
+            <div className="mt-auto h-3 w-2/3 animate-pulse rounded-md bg-muted/30" />
+          </div>
+        )}
       </div>
-    )
-  }
-  return <>{children}</>
+      {visible ? children : null}
+    </>
+  )
 }
 
 export const TimetableGrid = React.forwardRef<
@@ -182,8 +228,7 @@ export const TimetableGrid = React.forwardRef<
 
     const next: TimetableScrollState = {
       canScrollLeft: el.scrollLeft > 4,
-      canScrollRight:
-        el.scrollLeft + el.clientWidth < el.scrollWidth - 4,
+      canScrollRight: el.scrollLeft + el.clientWidth < el.scrollWidth - 4,
     }
     const prev = scrollStateRef.current
     if (
@@ -227,10 +272,16 @@ export const TimetableGrid = React.forwardRef<
         vx *= FRICTION
         vy *= FRICTION
 
-        if (el.scrollLeft <= 0 || el.scrollLeft + el.clientWidth >= el.scrollWidth - 0.5) {
+        if (
+          el.scrollLeft <= 0 ||
+          el.scrollLeft + el.clientWidth >= el.scrollWidth - 0.5
+        ) {
           vx = 0
         }
-        if (el.scrollTop <= 0 || el.scrollTop + el.clientHeight >= el.scrollHeight - 0.5) {
+        if (
+          el.scrollTop <= 0 ||
+          el.scrollTop + el.clientHeight >= el.scrollHeight - 0.5
+        ) {
           vy = 0
         }
 
@@ -399,10 +450,7 @@ export const TimetableGrid = React.forwardRef<
       targetScrollLeftRef.current ??
       Math.round(el.scrollLeft / LANE_WIDTH) * LANE_WIDTH
 
-    const next = Math.min(
-      maxScroll,
-      Math.max(0, base + direction * LANE_WIDTH)
-    )
+    const next = Math.min(maxScroll, Math.max(0, base + direction * LANE_WIDTH))
     // Snap theo lưới card (trừ khi kẹp ở mép cuối không chia hết)
     const snapped =
       next >= maxScroll - 0.5
@@ -429,19 +477,30 @@ export const TimetableGrid = React.forwardRef<
     [scrollByViewport]
   )
 
+  // Một cặp observer dùng chung cho mọi LazyCard trong grid này
+  const cardObserver = React.useMemo(() => createCardObserver(), [])
+  React.useEffect(() => () => cardObserver.dispose(), [cardObserver])
+
   // Per-day: positioned schedules + lane count (column width scales with it)
-  const dayLayouts = React.useMemo(
-    () =>
-      days.map((day) => {
-        const daySchedules = schedules.filter((s) => s.day === day.day)
-        return {
-          day,
-          positioned: layoutDaySchedules(daySchedules),
-          laneCount: getDayLaneCount(daySchedules),
-        }
-      }),
-    [days, schedules]
-  )
+  const dayLayouts = React.useMemo(() => {
+    // Gom theo ngày trong MỘT lượt thay vì filter lại cho từng ngày
+    const byDay = new Map<number, Schedule[]>()
+    for (const s of schedules) {
+      const list = byDay.get(s.day)
+      if (list) list.push(s)
+      else byDay.set(s.day, [s])
+    }
+    return days.map((day) => {
+      const positioned = layoutDaySchedules(byDay.get(day.day) ?? [])
+      return {
+        day,
+        positioned,
+        // Suy ra từ kết quả đã có — getDayLaneCount() sẽ chạy lại toàn bộ
+        // thuật toán phân lane lần thứ hai một cách vô ích
+        laneCount: laneCountOf(positioned),
+      }
+    })
+  }, [days, schedules])
 
   // Fixed-width day columns: laneCount × LANE_WIDTH → every card equal width
   const gridTemplateColumns = [
@@ -451,11 +510,11 @@ export const TimetableGrid = React.forwardRef<
 
   return (
     <div className="relative h-full min-h-0 w-full">
-      <ScrollCtx.Provider value={scrollRef}>
+      <CardObserverCtx.Provider value={cardObserver}>
         <div
           ref={scrollRef}
           // cursor-grab mặc định; lúc kéo đổi bằng classList (không re-render)
-          className="scrollbar-minimal h-full min-h-0 w-full cursor-grab overflow-auto bg-background touch-none"
+          className="scrollbar-minimal h-full min-h-0 w-full cursor-grab touch-none overflow-auto bg-background"
         >
           <div
             ref={exportNodeRef}
@@ -500,9 +559,7 @@ export const TimetableGrid = React.forwardRef<
                           schedule={schedule}
                           span={span}
                           selected={selectedId === schedule.id}
-                          hasConflict={
-                            conflictIds?.has(schedule.id) ?? false
-                          }
+                          hasConflict={conflictIds?.has(schedule.id) ?? false}
                           conflictHint={conflictHints?.get(schedule.id)}
                           style={posStyle}
                           onClick={() => onSelect(schedule)}
@@ -516,7 +573,7 @@ export const TimetableGrid = React.forwardRef<
             </div>
           </div>
         </div>
-      </ScrollCtx.Provider>
+      </CardObserverCtx.Provider>
     </div>
   )
 })

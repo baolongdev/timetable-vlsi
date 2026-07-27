@@ -8,15 +8,12 @@ import {
   Download,
   FileImage,
   FileText,
+  GraduationCap,
   Loader2,
   Table2,
-  Users,
 } from "lucide-react"
 
-import { TourHelpButton } from "@/components/onboarding-tour"
-import { PresenceHeaderControl } from "@/components/presence-widget"
-import { ThemeToggle } from "@/components/theme-toggle"
-import { Button } from "@/components/ui/button"
+import { HeaderUtilities } from "@/components/layout/header-utilities"
 import {
   Menubar,
   MenubarContent,
@@ -31,7 +28,7 @@ type DeptItem = { id: string; name: string }
 
 type PageMenubarProps = {
   /** Current page identifier — controls "Trang" menu active state */
-  activePage: "timetable" | "courses" | "lecturers"
+  activePage: "timetable" | "courses" | "lecturers" | "councils"
   /** Department list */
   departments: DeptItem[]
   /** Current dept id (null if viewing all) */
@@ -91,7 +88,10 @@ export function PageMenubar({
   const route = deptRoute ?? activePage
 
   return (
-    <div data-tour="header-actions" className={cn("flex items-center gap-1", className)}>
+    <div
+      data-tour="header-actions"
+      className={cn("flex items-center gap-1", className)}
+    >
       <Menubar className="h-9 rounded-xl border-0 bg-muted/40 p-0.5">
         {/* Bộ môn — only when departments exist */}
         {departments.length > 0 ? (
@@ -135,7 +135,10 @@ export function PageMenubar({
                 </MenubarItem>
               ) : null}
               <MenubarSeparator />
-              <MenubarItem className="gap-2" render={<Link href="/departments" />}>
+              <MenubarItem
+                className="gap-2"
+                render={<Link href="/departments" />}
+              >
                 <Building2 className="size-4" />
                 Quản lý khoa
               </MenubarItem>
@@ -161,6 +164,12 @@ export function PageMenubar({
             <MenubarItem className="gap-2" render={<Link href="/lecturers" />}>
               {activePage === "lecturers" ? "✓ " : null}
               Giảng viên
+            </MenubarItem>
+            <MenubarSeparator />
+            <MenubarItem className="gap-2" render={<Link href="/councils" />}>
+              {activePage === "councils" ? "✓ " : null}
+              <GraduationCap className="size-4" />
+              Lịch hội đồng
             </MenubarItem>
           </MenubarContent>
         </MenubarMenu>
@@ -228,11 +237,7 @@ export function PageMenubar({
       </Menubar>
 
       {conflictSlot}
-      <TourHelpButton />
-      <PresenceHeaderControl />
-      <span data-tour="theme-toggle" className="inline-flex">
-        <ThemeToggle className="transition-opacity duration-150 hover:opacity-80" />
-      </span>
+      <HeaderUtilities />
       {actionSlot}
     </div>
   )

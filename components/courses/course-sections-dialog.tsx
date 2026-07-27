@@ -31,13 +31,15 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { getSectionDayLabel } from "@/data/sections"
-import { getPeriodRangeLabel } from "@/data/timetable"
+import {
+  getPeriodRangeLabel,
+  getSectionDayLabel,
+} from "@/data/timetable-constants"
 import { LecturerPicker } from "@/components/import/lecturer-picker"
 import { cn } from "@/lib/utils"
 import type { Course } from "@/types/course"
 import type { Assignment } from "@/types/import"
-import type { CourseSection } from "@/types/section"
+import { SECTION_LANGUAGE_LABEL, type CourseSection } from "@/types/section"
 
 type CourseSectionsDialogProps = {
   open: boolean
@@ -90,10 +92,7 @@ function SortableHead({
   const dir = active ? sorts[index].dir : null
   return (
     <TableHead
-      className={cn(
-        "sticky top-0 z-20 border-b bg-background p-0",
-        className
-      )}
+      className={cn("sticky top-0 z-20 border-b bg-background p-0", className)}
     >
       <button
         type="button"
@@ -114,7 +113,7 @@ function SortableHead({
               <ArrowDown className="size-3" />
             )}
             {sorts.length > 1 ? (
-              <span className="font-mono text-[10px] tabular-nums text-muted-foreground">
+              <span className="font-mono text-[10px] text-muted-foreground tabular-nums">
                 {index + 1}
               </span>
             ) : null}
@@ -140,10 +139,16 @@ export function CourseSectionsDialog({
 }: CourseSectionsDialogProps) {
   const [sorts, setSorts] = React.useState<SortState[]>([])
 
-  // Reset sort khi mở môn khác
-  React.useEffect(() => {
-    if (open) setSorts([])
-  }, [open, course?.code])
+  /**
+   * Reset sắp xếp khi chuyển sang môn khác — điều chỉnh state ngay trong
+   * render thay vì dùng effect, tránh một lượt render thừa với sort cũ.
+   */
+  const sortKey = open ? (course?.code ?? "") : ""
+  const [prevSortKey, setPrevSortKey] = React.useState(sortKey)
+  if (prevSortKey !== sortKey) {
+    setPrevSortKey(sortKey)
+    setSorts([])
+  }
 
   if (!course) return null
 
@@ -203,9 +208,7 @@ export function CourseSectionsDialog({
           : String(va).localeCompare(String(vb), "vi")
       if (cmp !== 0) return cmp * dir
     }
-    return (
-      a.code.localeCompare(b.code) || a.group.localeCompare(b.group)
-    )
+    return a.code.localeCompare(b.code) || a.group.localeCompare(b.group)
   })
 
   return (
@@ -258,8 +261,8 @@ export function CourseSectionsDialog({
                 className={cn(
                   assignable ? "min-w-[980px]" : "min-w-[640px]",
                   "border-separate border-spacing-0",
-                  "[&_td]:py-2 [&_th:first-child]:pl-3 [&_td:first-child]:pl-3",
-                  "[&_th:last-child]:pr-3 [&_td:last-child]:pr-3"
+                  "[&_td]:py-2 [&_td:first-child]:pl-3 [&_th:first-child]:pl-3",
+                  "[&_td:last-child]:pr-3 [&_th:last-child]:pr-3"
                 )}
               >
                 <TableHeader className="sticky top-0 z-20 [&_tr]:border-b-0">
@@ -332,88 +335,103 @@ export function CourseSectionsDialog({
                     const teacher = getAssignment?.(s).teacher
                     const unassigned = assignable && !teacher
                     return (
-                    <TableRow
-                      key={`${s.code}-${s.group}`}
-                      className={cn(
-                        (conflict || unassigned) && "bg-destructive/5"
-                      )}
-                    >
-                      <TableCell className="font-mono text-xs tabular-nums text-muted-foreground">
-                        {s.code}
-                      </TableCell>
-                      <TableCell>
-                        <span className="flex items-center gap-1">
-                          <Badge
-                            variant="secondary"
-                            className="font-mono text-[11px]"
-                          >
-                            {s.group}
-                          </Badge>
-                          {conflict ? (
-                            <Tooltip>
-                              <TooltipTrigger
-                                render={
-                                  <span className="inline-flex text-destructive" />
-                                }
-                              >
-                                <AlertTriangle className="size-3.5" />
-                              </TooltipTrigger>
-                              <TooltipContent className="max-w-xs whitespace-pre-line">
-                                {conflict}
-                              </TooltipContent>
-                            </Tooltip>
-                          ) : null}
-                        </span>
-                      </TableCell>
-                      <TableCell className="text-[13px]">
-                        {getSectionDayLabel(s.day)}
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex flex-col gap-0.5">
-                          <span className="text-[13px]">
-                            Tiết {s.startPeriod}–{s.endPeriod}
-                          </span>
-                          <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
-                            {getPeriodRangeLabel(s.startPeriod, s.endPeriod)}
-                          </span>
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        <span className="flex items-center gap-1 text-[13px] text-muted-foreground">
-                          <MapPin className="size-3 shrink-0 opacity-60" />
-                          {s.room}
-                        </span>
-                      </TableCell>
-                      <TableCell className="hidden text-center font-mono text-xs tabular-nums text-muted-foreground sm:table-cell">
-                        {s.capacity}
-                      </TableCell>
-                      <TableCell className="hidden font-mono text-xs tabular-nums text-muted-foreground md:table-cell">
-                        {s.weeksLabel}
-                      </TableCell>
-                      <TableCell className="text-center">
-                        <Badge
-                          variant={s.language === "V" ? "outline" : "default"}
-                          className="text-[10px]"
-                        >
-                          {s.language}
-                        </Badge>
-                      </TableCell>
-                      {assignable ? (
-                        <TableCell>
-                          <LecturerPicker
-                            value={getAssignment!(s).teacher ?? null}
-                            onValueChange={(value) =>
-                              onAssign!(`${s.code}-${s.group}`, {
-                                teacher: value ?? undefined,
-                              })
-                            }
-                            placeholder="Chọn CB giảng dạy…"
-                            disabledValues={getConflictingLecturers?.(s)}
-                            filterDepartmentId={filterDepartmentId}
-                          />
+                      <TableRow
+                        key={`${s.code}-${s.group}`}
+                        className={cn(
+                          (conflict || unassigned) && "bg-destructive/5"
+                        )}
+                      >
+                        <TableCell className="font-mono text-xs text-muted-foreground tabular-nums">
+                          {s.code}
                         </TableCell>
-                      ) : null}
-                    </TableRow>
+                        <TableCell>
+                          <span className="flex items-center gap-1">
+                            <Badge
+                              variant="secondary"
+                              className="font-mono text-[11px]"
+                            >
+                              {s.group}
+                            </Badge>
+                            {conflict ? (
+                              <Tooltip>
+                                <TooltipTrigger
+                                  render={
+                                    <span className="inline-flex text-destructive" />
+                                  }
+                                >
+                                  <AlertTriangle className="size-3.5" />
+                                </TooltipTrigger>
+                                <TooltipContent className="max-w-xs whitespace-pre-line">
+                                  {conflict}
+                                </TooltipContent>
+                              </Tooltip>
+                            ) : null}
+                          </span>
+                        </TableCell>
+                        <TableCell className="text-[13px]">
+                          {getSectionDayLabel(s.day)}
+                        </TableCell>
+                        <TableCell>
+                          <div className="flex flex-col gap-0.5">
+                            <span className="text-[13px]">
+                              Tiết {s.startPeriod}–{s.endPeriod}
+                            </span>
+                            <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
+                              {getPeriodRangeLabel(s.startPeriod, s.endPeriod)}
+                            </span>
+                          </div>
+                        </TableCell>
+                        <TableCell>
+                          <span className="flex items-center gap-1 text-[13px] text-muted-foreground">
+                            <MapPin className="size-3 shrink-0 opacity-60" />
+                            {s.room}
+                          </span>
+                        </TableCell>
+                        <TableCell className="hidden text-center font-mono text-xs text-muted-foreground tabular-nums sm:table-cell">
+                          {s.capacity}
+                        </TableCell>
+                        <TableCell className="hidden font-mono text-xs text-muted-foreground tabular-nums md:table-cell">
+                          {s.weeksLabel}
+                        </TableCell>
+                        <TableCell className="text-center">
+                          {/*
+                            Bảng giữ mã ngắn "V" / "TA" cho gọn, tooltip nói
+                            rõ nghĩa — mã trần không có ngữ cảnh gì.
+                          */}
+                          <Tooltip>
+                            <TooltipTrigger
+                              render={
+                                <Badge
+                                  variant={
+                                    s.language === "V" ? "outline" : "default"
+                                  }
+                                  className="cursor-default text-[10px]"
+                                />
+                              }
+                            >
+                              {s.language}
+                            </TooltipTrigger>
+                            <TooltipContent>
+                              {SECTION_LANGUAGE_LABEL[s.language]}
+                            </TooltipContent>
+                          </Tooltip>
+                        </TableCell>
+                        {assignable ? (
+                          <TableCell>
+                            <LecturerPicker
+                              value={getAssignment!(s).teacher ?? null}
+                              onValueChange={(value) =>
+                                onAssign!(`${s.code}-${s.group}`, {
+                                  teacher: value ?? undefined,
+                                })
+                              }
+                              placeholder="Chọn CB giảng dạy…"
+                              disabledValues={getConflictingLecturers?.(s)}
+                              filterDepartmentId={filterDepartmentId}
+                            />
+                          </TableCell>
+                        ) : null}
+                      </TableRow>
                     )
                   })}
                 </TableBody>

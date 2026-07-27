@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 
+import { guardRead, guardWrite } from "@/lib/api-guard"
 import {
-  hasMongo,
   invalidateQueryCache,
   lecturerToDoc,
   lecturersCol,
@@ -18,17 +18,17 @@ function isLecturer(v: unknown): v is Lecturer {
   const l = v as Lecturer
   return (
     typeof l.id === "string" &&
+    l.id.length > 0 &&
     typeof l.name === "string" &&
     typeof l.role === "string" &&
-    (LECTURER_ROLES as string[]).includes(l.role)
+    (LECTURER_ROLES as readonly string[]).includes(l.role)
   )
 }
 
 /** GET — danh sách giảng viên */
 export async function GET() {
-  if (!hasMongo()) {
-    return NextResponse.json({ error: "mongo_not_configured" }, { status: 503 })
-  }
+  const denied = guardRead()
+  if (denied) return denied
   try {
     const lecturers = await loadAllLecturers()
     const res = NextResponse.json({ lecturers })
@@ -43,11 +43,13 @@ export async function GET() {
   }
 }
 
-/** PUT — replace toàn bộ danh sách */
+/**
+ * PUT — replace toàn bộ danh sách (cần mật khẩu policy).
+ * Thao tác phá hủy: mọi giảng viên không có trong body sẽ bị xóa.
+ */
 export async function PUT(request: NextRequest) {
-  if (!hasMongo()) {
-    return NextResponse.json({ error: "mongo_not_configured" }, { status: 503 })
-  }
+  const denied = guardWrite(request)
+  if (denied) return denied
 
   try {
     const body = (await request.json()) as { lecturers?: unknown }

@@ -2,12 +2,7 @@
 
 import * as React from "react"
 import Link from "next/link"
-import {
-  BookOpen,
-  CalendarDays,
-  FileSpreadsheet,
-  Users,
-} from "lucide-react"
+import { BookOpen, FileSpreadsheet, Users } from "lucide-react"
 
 import { PageBreadcrumb } from "@/components/layout/page-breadcrumb"
 import { PageMenubar } from "@/components/layout/page-menubar"
@@ -68,20 +63,31 @@ function DeptCard({
       </div>
 
       <div className="flex flex-wrap items-center gap-1.5">
-        <Badge variant="secondary" className="font-mono text-[11px] tabular-nums">
+        <Badge
+          variant="secondary"
+          className="font-mono text-[11px] tabular-nums"
+        >
           {courseCount} môn
         </Badge>
-        <Badge variant="secondary" className="font-mono text-[11px] tabular-nums">
+        <Badge
+          variant="secondary"
+          className="font-mono text-[11px] tabular-nums"
+        >
           {dept.sections.length} nhóm lớp
         </Badge>
         <Badge
-          variant={assignedCount === dept.sections.length ? "default" : "outline"}
+          variant={
+            assignedCount === dept.sections.length ? "default" : "outline"
+          }
           className="font-mono text-[11px] tabular-nums"
         >
           {assignedCount}/{dept.sections.length} phân công · {pct}%
         </Badge>
         {lecturerCount > 0 ? (
-          <Badge variant="outline" className="gap-1 font-mono text-[11px] tabular-nums text-primary">
+          <Badge
+            variant="outline"
+            className="gap-1 font-mono text-[11px] text-primary tabular-nums"
+          >
             <Users className="size-2.5" />
             {lecturerCount} GV
           </Badge>
@@ -117,8 +123,8 @@ export function CoursesOverview() {
               <p className="text-sm text-muted-foreground">
                 {hydrated ? (
                   <>
-                    {departments.length} bộ môn — chọn khoa để xem danh sách
-                    môn học
+                    {departments.length} bộ môn — chọn khoa để xem danh sách môn
+                    học
                   </>
                 ) : (
                   <span>Đang tải&hellip;</span>
@@ -130,10 +136,7 @@ export function CoursesOverview() {
             <span data-tour="dept-upload" className="inline-flex">
               <UploadAssignmentButton className="rounded-xl border border-border/80" />
             </span>
-            <PageMenubar
-              activePage="courses"
-              departments={departments}
-            />
+            <PageMenubar activePage="courses" departments={departments} />
           </div>
         </header>
 
@@ -143,8 +146,8 @@ export function CoursesOverview() {
             <BookOpen className="size-8 opacity-40" />
             <p className="text-sm">Chưa có khoa nào.</p>
             <p className="max-w-sm text-center text-xs text-muted-foreground">
-              Upload file Excel phân công giảng dạy (.xlsx) — mỗi sheet sẽ
-              thành một khoa riêng. Cần mật khẩu quản trị khi import.
+              Upload file Excel phân công giảng dạy (.xlsx) — mỗi sheet sẽ thành
+              một khoa riêng. Cần mật khẩu quản trị khi import.
             </p>
             <UploadAssignmentButton className="rounded-xl border border-border/80" />
           </div>

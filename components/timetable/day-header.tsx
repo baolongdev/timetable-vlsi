@@ -1,5 +1,5 @@
 import { periodColVar } from "@/components/timetable/layout"
-import { DAYS } from "@/data/timetable"
+import { DAYS } from "@/data/timetable-constants"
 import { cn } from "@/lib/utils"
 import type { DayInfo } from "@/types/timetable"
 
@@ -38,7 +38,7 @@ export function DayHeader({
         >
           {/* Sticky theo trục X: cột rộng cuộn ngang thì nhãn vẫn bám trong
               vùng nhìn thấy (sau cột tiết), hết cột mới trôi đi */}
-          <span className="sticky left-[calc(var(--period-col)+0.5rem)] right-2 text-xs font-medium tracking-tight text-muted-foreground sm:text-[13px] sm:text-foreground">
+          <span className="sticky right-2 left-[calc(var(--period-col)+0.5rem)] text-xs font-medium tracking-tight text-muted-foreground sm:text-[13px] sm:text-foreground">
             <span className="sm:hidden">{day.shortLabel}</span>
             <span className="hidden sm:inline">{day.label}</span>
           </span>

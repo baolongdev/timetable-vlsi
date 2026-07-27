@@ -1,5 +1,5 @@
-import { TablePageSkeleton } from "@/components/skeletons"
+import { DepartmentsPageSkeleton } from "@/components/skeletons"
 
 export default function Loading() {
-  return <TablePageSkeleton />
+  return <DepartmentsPageSkeleton />
 }

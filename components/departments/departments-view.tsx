@@ -3,7 +3,6 @@
 import * as React from "react"
 import Link from "next/link"
 import {
-  ArrowLeft,
   ArrowRight,
   BookOpen,
   CalendarDays,
@@ -14,10 +13,8 @@ import {
 
 import { DeptPolicyDialog } from "@/components/dept-policy-dialog"
 import { PageBreadcrumb } from "@/components/layout/page-breadcrumb"
+import { HeaderUtilities } from "@/components/layout/header-utilities"
 import { UploadAssignmentButton } from "@/components/import/upload-assignment-button"
-import { TourHelpButton } from "@/components/onboarding-tour"
-import { PresenceHeaderControl } from "@/components/presence-widget"
-import { ThemeToggle } from "@/components/theme-toggle"
 import { pagePad } from "@/components/timetable/layout"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -85,7 +82,7 @@ function DepartmentCard({
                 size="icon-sm"
                 onClick={() => onRequestDelete(dept)}
                 aria-label={`Xóa ${dept.name}`}
-                className="shrink-0 text-muted-foreground opacity-0 transition-opacity hover:text-destructive group-hover:opacity-100"
+                className="shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 hover:text-destructive"
               />
             }
           >
@@ -96,10 +93,16 @@ function DepartmentCard({
       </div>
 
       <div className="flex flex-wrap items-center gap-1.5">
-        <Badge variant="secondary" className="font-mono text-[11px] tabular-nums">
+        <Badge
+          variant="secondary"
+          className="font-mono text-[11px] tabular-nums"
+        >
           {courseCount} môn
         </Badge>
-        <Badge variant="secondary" className="font-mono text-[11px] tabular-nums">
+        <Badge
+          variant="secondary"
+          className="font-mono text-[11px] tabular-nums"
+        >
           {dept.sections.length} nhóm lớp
         </Badge>
         <Badge
@@ -182,11 +185,7 @@ export function DepartmentsView() {
               <Users data-icon="inline-start" />
               Giảng viên
             </Button>
-            <TourHelpButton />
-            <PresenceHeaderControl />
-            <span data-tour="theme-toggle" className="inline-flex">
-              <ThemeToggle />
-            </span>
+            <HeaderUtilities />
           </div>
         </header>
 
@@ -210,9 +209,9 @@ export function DepartmentsView() {
                 Chưa có khoa nào
               </p>
               <p className="text-sm text-muted-foreground">
-                Upload file Excel phân công giảng dạy (.xlsx) — mỗi sheet
-                (CNPM, KTMT, KhoaQuanly…) sẽ thành một khoa riêng. Cần mật
-                khẩu quản trị khi import.
+                Upload file Excel phân công giảng dạy (.xlsx) — mỗi sheet (CNPM,
+                KTMT, KhoaQuanly…) sẽ thành một khoa riêng. Cần mật khẩu quản
+                trị khi import.
               </p>
             </div>
             <UploadAssignmentButton className="rounded-xl border border-border/80" />
@@ -235,8 +234,8 @@ export function DepartmentsView() {
         {departments.length > 0 ? (
           <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
             <ArrowRight className="size-3" />
-            Upload lại file cùng sheet sẽ cập nhật khoa tương ứng, phân công
-            đã chọn được giữ nguyên. Thêm / xóa khoa cần mật khẩu quản trị.
+            Upload lại file cùng sheet sẽ cập nhật khoa tương ứng, phân công đã
+            chọn được giữ nguyên. Thêm / xóa khoa cần mật khẩu quản trị.
           </p>
         ) : null}
       </div>

@@ -3,12 +3,12 @@
 import * as React from "react"
 
 import { Button } from "@/components/ui/button"
+import { FilterSelect } from "@/components/filters/filter-select"
 import {
   Combobox,
   ComboboxChip,
   ComboboxChips,
   ComboboxChipsInput,
-  ComboboxCollection,
   ComboboxContent,
   ComboboxEmpty,
   ComboboxItem,
@@ -26,16 +26,8 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { SelectGroup, SelectItem } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
-import { XIcon } from "lucide-react"
 import { useDepartments } from "@/lib/department-store"
 import { getInitials, getPersonColor } from "@/lib/person-color"
 import { cn } from "@/lib/utils"
@@ -59,9 +51,7 @@ function DeptMultiSelect({
   const { departments } = useDepartments()
   const anchor = useComboboxAnchor()
 
-  const items = departments
-    .filter((d) => d.id !== excludeId)
-    .map((d) => d.name)
+  const items = departments.filter((d) => d.id !== excludeId).map((d) => d.name)
 
   const idToName = React.useMemo(
     () => new Map(departments.map((d) => [d.id, d.name])),
@@ -103,16 +93,12 @@ function DeptMultiSelect({
       </ComboboxChips>
       <ComboboxContent
         anchor={anchor}
-        className="w-auto min-w-(--anchor-width) max-w-80"
+        className="w-auto max-w-80 min-w-(--anchor-width)"
       >
         <ComboboxEmpty>Không tìm thấy bộ môn.</ComboboxEmpty>
         <ComboboxList>
           {(item: string) => (
-            <ComboboxItem
-              key={item}
-              value={item}
-              className="whitespace-nowrap"
-            >
+            <ComboboxItem key={item} value={item} className="whitespace-nowrap">
               {item}
             </ComboboxItem>
           )}
@@ -169,31 +155,39 @@ export function LecturerFormDialog({
   )
   const [errors, setErrors] = React.useState<Record<string, string>>({})
 
-  React.useEffect(() => {
-    if (!open) return
-    if (lecturer) {
-      setForm({
-        name: lecturer.name,
-        role: lecturer.role,
-        departmentId: lecturer.departmentId ?? "",
-        guestDepartmentIds: lecturer.guestDepartmentIds ?? [],
-        staffId: lecturer.staffId ?? "",
-        email: lecturer.email ?? "",
-        phone: lecturer.phone ?? "",
-        note: lecturer.note ?? "",
-      })
-    } else {
-      setForm(buildEmptyForm(defaultDepartmentId))
-    }
+  /**
+   * Nạp form từ `lecturer` mỗi khi dialog mở (hoặc đổi sang người khác).
+   * Điều chỉnh state trong render thay vì effect: effect sẽ render một lượt
+   * với dữ liệu của người trước rồi mới ghi đè.
+   */
+  const formKey = open
+    ? (lecturer?.id ?? `new:${defaultDepartmentId ?? ""}`)
+    : ""
+  const [prevFormKey, setPrevFormKey] = React.useState(formKey)
+  if (prevFormKey !== formKey) {
+    setPrevFormKey(formKey)
+    setForm(
+      lecturer
+        ? {
+            name: lecturer.name,
+            role: lecturer.role,
+            departmentId: lecturer.departmentId ?? "",
+            guestDepartmentIds: lecturer.guestDepartmentIds ?? [],
+            staffId: lecturer.staffId ?? "",
+            email: lecturer.email ?? "",
+            phone: lecturer.phone ?? "",
+            note: lecturer.note ?? "",
+          }
+        : buildEmptyForm(defaultDepartmentId)
+    )
     setErrors({})
-  }, [open, lecturer, defaultDepartmentId])
+  }
 
   const validate = (): boolean => {
     const e: Record<string, string> = {}
     if (!form.name.trim()) e.name = "Vui lòng nhập họ tên giảng viên."
     if (!form.departmentId && form.guestDepartmentIds.length === 0)
-      e.departmentId =
-        "Chọn ít nhất một bộ môn (chính hoặc thỉnh giảng)."
+      e.departmentId = "Chọn ít nhất một bộ môn (chính hoặc thỉnh giảng)."
     setErrors(e)
     return Object.keys(e).length === 0
   }
@@ -214,19 +208,6 @@ export function LecturerFormDialog({
     })
     onOpenChange(false)
   }
-
-  const toggleGuestDept = (deptId: string) => {
-    setForm((f) => ({
-      ...f,
-      guestDepartmentIds: f.guestDepartmentIds.includes(deptId)
-        ? f.guestDepartmentIds.filter((id) => id !== deptId)
-        : [...f.guestDepartmentIds, deptId],
-    }))
-  }
-
-  const deptItems = departments
-    .filter((d) => d.id !== form.departmentId)
-    .map((d) => ({ id: d.id, name: d.name }))
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -287,64 +268,45 @@ export function LecturerFormDialog({
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="flex flex-col gap-1.5">
                   <Label>Bộ môn chính</Label>
-                  <div className="relative">
-                    <Select
-                      value={form.departmentId || "__empty__"}
-                      onValueChange={(value) => {
-                        if (value === "__empty__") {
-                          setForm((f) => ({ ...f, departmentId: "" }))
-                        } else if (value) {
-                          setForm((f) => ({
-                            ...f,
-                            departmentId: value,
-                            guestDepartmentIds: f.guestDepartmentIds.filter(
-                              (id) => id !== value
-                            ),
-                          }))
-                        }
-                      }}
-                      items={[
-                        { label: "Thỉnh giảng", value: "__empty__" },
-                        ...departments.map((d) => ({
-                          label: d.name,
-                          value: d.id,
-                        })),
-                      ]}
-                    >
-                      <SelectTrigger
-                        className={cn(
-                          "h-10 w-full rounded-xl",
-                          form.departmentId && "pr-8",
-                          errors.departmentId && "border-destructive"
-                        )}
-                      >
-                        <SelectValue placeholder="Chọn bộ môn…" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectGroup>
-                          <SelectItem value="__empty__">
-                            Thỉnh giảng
-                          </SelectItem>
-                          {departments.map((d) => (
-                            <SelectItem key={d.id} value={d.id}>
-                              {d.name}
-                            </SelectItem>
-                          ))}
-                        </SelectGroup>
-                      </SelectContent>
-                    </Select>
-                    {form.departmentId && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setForm((f) => ({ ...f, departmentId: "" }))
-                        }
-                        className="absolute top-1/2 right-2 -translate-y-1/2 rounded-md p-0.5 text-muted-foreground hover:text-foreground"
-                      >
-                        <XIcon className="size-3.5" />
-                      </button>
+                  <FilterSelect
+                    value={form.departmentId || "__empty__"}
+                    onValueChange={(value) => {
+                      if (value === "__empty__") {
+                        setForm((f) => ({ ...f, departmentId: "" }))
+                        return
+                      }
+                      setForm((f) => ({
+                        ...f,
+                        departmentId: value,
+                        guestDepartmentIds: f.guestDepartmentIds.filter(
+                          (id) => id !== value
+                        ),
+                      }))
+                    }}
+                    resetValue="__empty__"
+                    placeholder="Chọn bộ môn…"
+                    clearLabel="Bỏ chọn bộ môn chính"
+                    triggerClassName={cn(
+                      errors.departmentId && "border-destructive"
                     )}
-                  </div>
+                    alignItemWithTrigger
+                    items={[
+                      { label: "Thỉnh giảng", value: "__empty__" },
+                      ...departments.map((d) => ({
+                        label: d.name,
+                        value: d.id,
+                      })),
+                    ]}
+                  >
+                    <SelectGroup>
+                      <SelectItem value="__empty__">Thỉnh giảng</SelectItem>
+                      {departments.map((d) => (
+                        <SelectItem key={d.id} value={d.id}>
+                          {d.name}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  </FilterSelect>
                   {errors.departmentId && (
                     <p className="text-xs text-destructive">
                       {errors.departmentId}
@@ -354,47 +316,25 @@ export function LecturerFormDialog({
 
                 <div className="flex flex-col gap-1.5">
                   <Label>Chức vụ / vai trò</Label>
-                  <div className="relative">
-                    <Select
-                      value={form.role}
-                      onValueChange={(value) => {
-                        if (value)
-                          setForm((f) => ({
-                            ...f,
-                            role: value as LecturerRole,
-                          }))
-                      }}
-                    >
-                      <SelectTrigger
-                        className={cn(
-                          "h-10 w-full rounded-xl",
-                          form.role !== "Giảng viên" && "pr-8"
-                        )}
-                      >
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectGroup>
-                          {LECTURER_ROLES.map((role) => (
-                            <SelectItem key={role} value={role}>
-                              {role}
-                            </SelectItem>
-                          ))}
-                        </SelectGroup>
-                      </SelectContent>
-                    </Select>
-                    {form.role !== "Giảng viên" && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setForm((f) => ({ ...f, role: "Giảng viên" }))
-                        }
-                        className="absolute top-1/2 right-2 -translate-y-1/2 rounded-md p-0.5 text-muted-foreground hover:text-foreground"
-                      >
-                        <XIcon className="size-3.5" />
-                      </button>
-                    )}
-                  </div>
+                  {/* «Giảng viên» là vai mặc định — nút X đưa về đúng giá trị đó */}
+                  <FilterSelect
+                    value={form.role}
+                    onValueChange={(value) =>
+                      setForm((f) => ({ ...f, role: value as LecturerRole }))
+                    }
+                    resetValue="Giảng viên"
+                    clearLabel="Đặt lại vai trò mặc định"
+                    alignItemWithTrigger
+                    items={LECTURER_ROLES.map((r) => ({ label: r, value: r }))}
+                  >
+                    <SelectGroup>
+                      {LECTURER_ROLES.map((role) => (
+                        <SelectItem key={role} value={role}>
+                          {role}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  </FilterSelect>
                 </div>
               </div>
 

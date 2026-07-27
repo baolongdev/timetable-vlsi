@@ -23,37 +23,34 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { getInitials, getPersonColor } from "@/lib/person-color"
+import {
+  effectiveDisplayName,
+  presenceIdentity,
+  PRESENCE_PROFILE_KEY,
+  type PresenceProfile,
+} from "@/lib/presence-profile"
 import { cn } from "@/lib/utils"
 import type { PresenceUser } from "@/types/presence"
 
-/** localStorage — OnboardingTour chờ key này ready trước khi chạy driver.js */
-export const PRESENCE_PROFILE_KEY = "vlsi-presence-profile-v1"
-const PROFILE_KEY = PRESENCE_PROFILE_KEY
-/** ID thiết bị cố định trong trình duyệt — mỗi máy một cái */
-const DEVICE_KEY = "vlsi-presence-device-v1"
-const HEARTBEAT_MS = 12_000
+export { PRESENCE_PROFILE_KEY }
+
+/**
+ * Nhịp heartbeat. 30s thay vì 12s: mỗi nhịp là một lần ghi Mongo cho MỖI
+ * thiết bị đang mở tab, mà danh sách «đang xem» không cần chính xác tới giây.
+ */
+const HEARTBEAT_MS = 30_000
 const MAX_AVATARS = 5
 /** Nhãn team luôn hiện trước; tên cá nhân xem khi hover */
 export const PRESENCE_TEAM_LABEL = "ACLAB TEAM"
 
-function personalLabel(u: {
-  displayName: string
-  anonymous: boolean
-}): string {
+function personalLabel(u: { displayName: string; anonymous: boolean }): string {
   return u.anonymous || !u.displayName.trim() ? "Ẩn danh" : u.displayName.trim()
-}
-
-type Profile = {
-  displayName: string
-  anonymous: boolean
-  ready: boolean
 }
 
 type PresenceContextValue = {
@@ -61,62 +58,14 @@ type PresenceContextValue = {
   count: number
   configured: boolean | null
   selfDeviceId: string | null
-  profile: Profile
+  profile: PresenceProfile
   openNameDialog: () => void
-  ready: boolean
-  mounted: boolean
+  /** Người dùng đã tự đặt tên / chọn ẩn danh chưa */
+  named: boolean
+  hydrated: boolean
 }
 
 const PresenceContext = React.createContext<PresenceContextValue | null>(null)
-
-const EMPTY_PROFILE: Profile = {
-  displayName: "",
-  anonymous: true,
-  ready: false,
-}
-
-function loadProfile(): Profile {
-  if (typeof window === "undefined") {
-    return { displayName: "", anonymous: true, ready: false }
-  }
-  try {
-    const raw = localStorage.getItem(PROFILE_KEY)
-    if (!raw) return { displayName: "", anonymous: true, ready: false }
-    const p = JSON.parse(raw) as Profile
-    return {
-      displayName: p.displayName ?? "",
-      anonymous: Boolean(p.anonymous),
-      ready: Boolean(p.ready),
-    }
-  } catch {
-    return { displayName: "", anonymous: true, ready: false }
-  }
-}
-
-function saveProfile(p: Profile) {
-  try {
-    localStorage.setItem(PROFILE_KEY, JSON.stringify(p))
-  } catch {
-    // ignore
-  }
-}
-
-function loadOrCreateDeviceId(): string {
-  if (typeof window === "undefined") return ""
-  try {
-    let id = localStorage.getItem(DEVICE_KEY)
-    if (!id) {
-      id =
-        typeof crypto !== "undefined" && "randomUUID" in crypto
-          ? crypto.randomUUID()
-          : `d-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`
-      localStorage.setItem(DEVICE_KEY, id)
-    }
-    return id
-  } catch {
-    return `d-${Date.now()}`
-  }
-}
 
 async function heartbeat(body: {
   deviceId: string
@@ -162,44 +111,44 @@ async function heartbeat(body: {
  */
 export function PresenceProvider({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
-  const [mounted, setMounted] = React.useState(false)
-  const [deviceId, setDeviceId] = React.useState("")
-  const [profile, setProfile] = React.useState<Profile>(EMPTY_PROFILE)
+  // Danh tính đọc thẳng từ external store — không cần effect khởi tạo
+  const identity = React.useSyncExternalStore(
+    presenceIdentity.subscribe,
+    presenceIdentity.getSnapshot,
+    presenceIdentity.getServerSnapshot
+  )
+  const { profile, deviceId, hydrated } = identity
+
   const [users, setUsers] = React.useState<PresenceUser[]>([])
   const [configured, setConfigured] = React.useState<boolean | null>(null)
   const [selfDeviceId, setSelfDeviceId] = React.useState<string | null>(null)
   const [nameOpen, setNameOpen] = React.useState(false)
   const [nameDraft, setNameDraft] = React.useState("")
 
-  React.useEffect(() => {
-    setMounted(true)
-    const id = loadOrCreateDeviceId()
-    setDeviceId(id)
-    const stored = loadProfile()
-    setProfile(stored)
-    setNameDraft(stored.displayName)
-    if (!stored.ready) {
-      setNameOpen(true)
-    }
-  }, [])
-
-  const applyProfile = React.useCallback((next: Profile) => {
-    setProfile(next)
-    saveProfile(next)
-  }, [])
-
   const openNameDialog = React.useCallback(() => {
-    setNameDraft(profile.displayName)
+    setNameDraft(presenceIdentity.getSnapshot().profile.displayName)
     setNameOpen(true)
-  }, [profile.displayName])
+  }, [])
+
+  /**
+   * `tick` phải có identity ổn định, nếu không thì mỗi lần đổi trang là
+   * effect heartbeat teardown + dựng lại timer. Giá trị mới nhất được đưa
+   * vào ref trong effect (không gán lúc render).
+   */
+  const latestRef = React.useRef({ profile, pathname, deviceId })
+  React.useEffect(() => {
+    latestRef.current = { profile, pathname, deviceId }
+  }, [profile, pathname, deviceId])
 
   const tick = React.useCallback(async () => {
-    if (!profile.ready || !deviceId) return
+    const { profile: p, pathname: path, deviceId: id } = latestRef.current
+    if (!id) return
+    const displayName = effectiveDisplayName(p)
     const result = await heartbeat({
-      deviceId,
-      displayName: profile.anonymous ? "Ẩn danh" : profile.displayName,
-      anonymous: profile.anonymous,
-      path: pathname || "/",
+      deviceId: id,
+      displayName,
+      anonymous: p.anonymous,
+      path: path || "/",
     })
     if (!result) return
     setConfigured(result.configured)
@@ -207,60 +156,88 @@ export function PresenceProvider({ children }: { children: React.ReactNode }) {
     if (result.configured) {
       setUsers(result.users)
     } else {
+      // Không có Mongo → chỉ hiện chính mình, đánh dấu «chỉ máy này»
       setUsers([
         {
-          deviceId,
+          deviceId: id,
           networkKey: "local",
           networkTag: "LOC",
-          displayName: profile.anonymous
-            ? "Ẩn danh"
-            : profile.displayName || "Ẩn danh",
-          anonymous: profile.anonymous,
+          displayName,
+          anonymous: p.anonymous,
           lastSeen: Date.now(),
           isSelf: true,
         },
       ])
     }
-  }, [profile, pathname, deviceId])
+  }, [])
 
   React.useEffect(() => {
-    if (!profile.ready || !deviceId) return
-    void tick()
-    const id = window.setInterval(() => void tick(), HEARTBEAT_MS)
+    if (!deviceId) return
+
+    let timer = 0
+    const start = () => {
+      if (timer) window.clearInterval(timer)
+      timer = window.setInterval(() => void tick(), HEARTBEAT_MS)
+    }
+    const stop = () => {
+      if (timer) window.clearInterval(timer)
+      timer = 0
+    }
+
     const onFocus = () => void tick()
-    window.addEventListener("focus", onFocus)
-    window.addEventListener("visibilitychange", () => {
-      if (document.visibilityState === "visible") void tick()
-    })
+    /**
+     * Tab ẩn thì dừng hẳn heartbeat. Trước đây interval vẫn chạy nền: một
+     * người mở 5 tab và để đó là 5 lần ghi Mongo mỗi nhịp, mãi mãi.
+     */
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") {
+        void tick()
+        start()
+      } else {
+        stop()
+      }
+    }
 
     const leave = () => {
       try {
-        void fetch(
-          `/api/presence?deviceId=${encodeURIComponent(deviceId)}`,
-          { method: "DELETE", keepalive: true }
-        )
+        void fetch(`/api/presence?deviceId=${encodeURIComponent(deviceId)}`, {
+          method: "DELETE",
+          keepalive: true,
+        })
       } catch {
         // ignore
       }
     }
+
+    void tick()
+    start()
+    window.addEventListener("focus", onFocus)
+    document.addEventListener("visibilitychange", onVisibility)
     window.addEventListener("pagehide", leave)
 
     return () => {
-      window.clearInterval(id)
+      stop()
       window.removeEventListener("focus", onFocus)
+      document.removeEventListener("visibilitychange", onVisibility)
       window.removeEventListener("pagehide", leave)
     }
-  }, [profile.ready, tick, deviceId])
+  }, [tick, deviceId])
+
+  // Đổi trang → cập nhật `path` hiển thị trong danh sách, không dựng lại timer
+  React.useEffect(() => {
+    if (deviceId) void tick()
+  }, [pathname, tick, deviceId])
 
   const saveName = (anonymous: boolean) => {
     const name = nameDraft.trim()
     if (!anonymous && !name) return
-    applyProfile({
+    presenceIdentity.setProfile({
       displayName: anonymous ? "" : name,
       anonymous,
-      ready: true,
+      named: true,
     })
     setNameOpen(false)
+    void tick()
   }
 
   const value = React.useMemo<PresenceContextValue>(
@@ -271,10 +248,10 @@ export function PresenceProvider({ children }: { children: React.ReactNode }) {
       selfDeviceId,
       profile,
       openNameDialog,
-      ready: profile.ready,
-      mounted,
+      named: profile.named,
+      hydrated,
     }),
-    [users, configured, selfDeviceId, profile, openNameDialog, mounted]
+    [users, configured, selfDeviceId, profile, openNameDialog, hydrated]
   )
 
   return (
@@ -288,9 +265,9 @@ export function PresenceProvider({ children }: { children: React.ReactNode }) {
                 Tên trong {PRESENCE_TEAM_LABEL}
               </DialogTitle>
               <DialogDescription>
-                Mọi người đều thuộc <strong>{PRESENCE_TEAM_LABEL}</strong>.
-                Tên bên dưới (vd. Lê Bảo Long) chỉ hiện khi hover danh sách
-                đang xem.
+                Mọi người đều thuộc <strong>{PRESENCE_TEAM_LABEL}</strong>. Tên
+                bên dưới (vd. Lê Bảo Long) chỉ hiện khi hover danh sách đang
+                xem.
               </DialogDescription>
             </DialogHeader>
             <div className="flex flex-col gap-2">
@@ -321,16 +298,14 @@ export function PresenceProvider({ children }: { children: React.ReactNode }) {
               Ẩn danh
             </Button>
             <div className="flex gap-2">
-              {profile.ready ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="rounded-xl"
-                  onClick={() => setNameOpen(false)}
-                >
-                  Hủy
-                </Button>
-              ) : null}
+              <Button
+                type="button"
+                variant="outline"
+                className="rounded-xl"
+                onClick={() => setNameOpen(false)}
+              >
+                Hủy
+              </Button>
               <Button
                 type="button"
                 className="rounded-xl"
@@ -351,13 +326,14 @@ export function usePresence() {
   return React.useContext(PresenceContext)
 }
 
+/**
+ * Presence đã sẵn sàng để các tính năng khác (vd. OnboardingTour) chạy.
+ * Từ nay chỉ cần hydrate xong — người dùng KHÔNG bị chặn bởi hộp thoại
+ * nhập tên nữa, mặc định là ẩn danh và có thể đổi sau.
+ */
 export function usePresenceReady(): boolean {
   const ctx = React.useContext(PresenceContext)
-  return Boolean(ctx?.mounted && ctx?.ready)
-}
-
-export function isPresenceProfileReady(): boolean {
-  return loadProfile().ready
+  return Boolean(ctx?.hydrated)
 }
 
 /**
@@ -372,12 +348,12 @@ export function PresenceHeaderControl({ className }: { className?: string }) {
     count,
     configured,
     openNameDialog,
-    ready,
+    named,
     selfDeviceId,
-    mounted,
+    hydrated,
   } = ctx
 
-  if (!mounted) {
+  if (!hydrated) {
     return (
       <Button
         type="button"
@@ -392,16 +368,19 @@ export function PresenceHeaderControl({ className }: { className?: string }) {
         aria-label="Người đang xem"
       >
         <Users data-icon="inline-start" className="size-3.5 opacity-70" />
-        <span className="font-medium tracking-tight">{PRESENCE_TEAM_LABEL}</span>
-        <span className="tabular-nums text-muted-foreground">—</span>
+        <span className="font-medium tracking-tight">
+          {PRESENCE_TEAM_LABEL}
+        </span>
+        <span className="text-muted-foreground tabular-nums">—</span>
       </Button>
     )
   }
 
   const shown = users.slice(0, MAX_AVATARS)
   const extra = Math.max(0, count - MAX_AVATARS)
-  const displayCount = count > 0 ? count : ready ? 1 : 0
-  const countLabel = displayCount > 0 ? String(displayCount) : "—"
+  // Luôn tính ít nhất chính mình: presence không còn cần "đăng ký" trước
+  const displayCount = count > 0 ? count : 1
+  const countLabel = String(displayCount)
 
   return (
     <DropdownMenu>
@@ -424,15 +403,13 @@ export function PresenceHeaderControl({ className }: { className?: string }) {
         <span className="max-w-[6.5rem] truncate font-medium tracking-tight sm:max-w-none">
           {PRESENCE_TEAM_LABEL}
         </span>
-        <span className="tabular-nums text-muted-foreground">{countLabel}</span>
+        <span className="text-muted-foreground tabular-nums">{countLabel}</span>
         {shown.length > 0 ? (
           <AvatarGroup className="ml-0.5">
             {shown.map((u) => {
               const color = getPersonColor(u.deviceId)
               const person = personalLabel(u)
-              const initials = u.anonymous
-                ? "AT"
-                : getInitials(person) || "AT"
+              const initials = u.anonymous ? "AT" : getInitials(person) || "AT"
               return (
                 <Avatar key={u.deviceId} size="sm">
                   <AvatarFallback
@@ -479,9 +456,7 @@ export function PresenceHeaderControl({ className }: { className?: string }) {
               const person = personalLabel(u)
               const isYou = u.isSelf || u.deviceId === selfDeviceId
               const color = getPersonColor(u.deviceId)
-              const initials = u.anonymous
-                ? "AT"
-                : getInitials(person) || "AT"
+              const initials = u.anonymous ? "AT" : getInitials(person) || "AT"
               return (
                 <div
                   key={u.deviceId}
@@ -499,7 +474,7 @@ export function PresenceHeaderControl({ className }: { className?: string }) {
                     </AvatarFallback>
                   </Avatar>
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium leading-tight">
+                    <p className="truncate text-sm leading-tight font-medium">
                       {person}
                       {isYou ? (
                         <span className="ml-1 text-xs font-normal text-muted-foreground">
@@ -519,7 +494,7 @@ export function PresenceHeaderControl({ className }: { className?: string }) {
             })
           ) : (
             <p className="px-3 py-3 text-xs text-muted-foreground">
-              Chưa có ai online. Chọn tên hoặc ẩn danh để hiện mặt.
+              Đang kết nối&hellip;
             </p>
           )}
         </div>
@@ -534,15 +509,10 @@ export function PresenceHeaderControl({ className }: { className?: string }) {
             }}
           >
             <Pencil className="size-3.5 opacity-70" />
-            Đổi tên cá nhân
+            {named ? "Đổi tên cá nhân" : "Đặt tên cá nhân"}
           </DropdownMenuItem>
         </div>
       </DropdownMenuContent>
     </DropdownMenu>
   )
-}
-
-/** @deprecated */
-export function PresenceWidget() {
-  return null
 }

@@ -1,4 +1,4 @@
-import { PERIODS } from "@/data/timetable"
+import { PERIODS } from "@/data/timetable-constants"
 import { cn } from "@/lib/utils"
 
 type PeriodColumnProps = {
@@ -33,7 +33,7 @@ export function PeriodColumn({
           >
             <span
               className={cn(
-                "text-[11px] font-medium leading-none tracking-tight",
+                "text-[11px] leading-none font-medium tracking-tight",
                 active ? "text-foreground" : "text-muted-foreground"
               )}
             >
@@ -41,7 +41,7 @@ export function PeriodColumn({
             </span>
             <span
               className={cn(
-                "font-mono text-[10px] tabular-nums leading-none",
+                "font-mono text-[10px] leading-none tabular-nums",
                 active
                   ? "font-medium text-foreground"
                   : "text-muted-foreground/70"

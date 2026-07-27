@@ -1,19 +1,14 @@
 import type { Metadata, Viewport } from "next"
 import { Geist, Geist_Mono } from "next/font/google"
 
-import { ContentProtection } from "@/components/content-protection"
 import { HelpDialog } from "@/components/help-dialog"
 import { OnboardingTour } from "@/components/onboarding-tour"
+import { PolicyGateProvider } from "@/components/policy-gate-provider"
 import { PresenceProvider } from "@/components/presence-widget"
 import { ThemeProvider } from "@/components/theme-provider"
 import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
-import {
-  SITE_DESCRIPTION,
-  SITE_NAME,
-  SITE_TITLE,
-  SITE_URL,
-} from "@/lib/site"
+import { SITE_DESCRIPTION, SITE_NAME, SITE_TITLE, SITE_URL } from "@/lib/site"
 import { cn } from "@/lib/utils"
 
 import "./globals.css"
@@ -94,11 +89,12 @@ export default function RootLayout({
         <ThemeProvider>
           <TooltipProvider>
             <PresenceProvider>
-              <ContentProtection />
-              {children}
-              <HelpDialog />
-              <OnboardingTour />
-              <Toaster />
+              <PolicyGateProvider>
+                {children}
+                <HelpDialog />
+                <OnboardingTour />
+                <Toaster />
+              </PolicyGateProvider>
             </PresenceProvider>
           </TooltipProvider>
         </ThemeProvider>

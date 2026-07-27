@@ -1,4 +1,6 @@
-import { DAYS } from "@/data/timetable"
+import { DAYS, SEMESTER_WEEK_COUNT } from "@/data/timetable-constants"
+import { assignedTeacherOf } from "@/lib/schedule-builder"
+import { normalizeVi } from "@/lib/vi-text"
 import type { Schedule } from "@/types/timetable"
 
 /** Bỏ qua khi không có người / không có phòng hợp lệ */
@@ -25,14 +27,26 @@ export type ConflictIndex = {
   counts: { lecturer: number; room: number; schedules: number }
 }
 
+/** Tập "mọi tuần trong học kỳ" — giá trị fail-open của parseWeeksToSet */
+function allWeeks(weekCount: number): Set<number> {
+  return new Set(Array.from({ length: weekCount }, (_, i) => i + 1))
+}
+
 /**
  * Parse nhãn tuần: "1–7, 9–16" | "Tuần 1-7" | "1,3,5" → Set tuần.
- * Rỗng / "—" → coi như mọi tuần (1–25) để vẫn phát hiện trùng tiết.
+ *
+ * FAIL OPEN: nhãn rỗng / "—" / không đọc được → coi như MỌI tuần, để vẫn
+ * phát hiện trùng tiết. Chiều này quan trọng và dễ đảo ngược khi sửa:
+ * `setsIntersect` trả false với tập rỗng, nên nếu nhánh dự phòng ngừng chạy
+ * thì ngữ nghĩa lật thành fail-closed và các xung đột IM LẶNG biến mất.
  */
-export function parseWeeksToSet(label: string | undefined | null): Set<number> {
+export function parseWeeksToSet(
+  label: string | undefined | null,
+  weekCount: number = SEMESTER_WEEK_COUNT
+): Set<number> {
   const raw = (label ?? "").replace(/^Tuần\s*/i, "").trim()
   if (!raw || raw === "—" || raw === "-" || raw.toLowerCase() === "all") {
-    return new Set(Array.from({ length: 25 }, (_, i) => i + 1))
+    return allWeeks(weekCount)
   }
 
   const set = new Set<number>()
@@ -51,12 +65,11 @@ export function parseWeeksToSet(label: string | undefined | null): Set<number> {
     }
     if (/^\d+$/.test(p)) set.add(Number(p))
   }
-  return set.size > 0
-    ? set
-    : new Set(Array.from({ length: 25 }, (_, i) => i + 1))
+  return set.size > 0 ? set : allWeeks(weekCount)
 }
 
-function setsIntersect(a: Set<number>, b: Set<number>): boolean {
+/** Hai tập tuần có giao nhau không — dùng chung cho mọi nơi kiểm tra trùng */
+export function setsIntersect(a: Set<number>, b: Set<number>): boolean {
   if (a.size === 0 || b.size === 0) return false
   const [small, large] = a.size <= b.size ? [a, b] : [b, a]
   for (const x of small) if (large.has(x)) return true
@@ -89,14 +102,20 @@ function isValidRoom(room: string | undefined | null): room is string {
  * Không dùng cán bộ phụ trách (lead) — không phân công / không check trùng.
  */
 function peopleOf(s: Schedule): string[] {
-  // Ưu tiên teacher; lecturer là nhãn hiển thị (thường = teacher)
-  const name = s.teacher?.trim() || s.lecturer?.trim()
-  if (isAssignedPerson(name)) return [name]
+  const name = assignedTeacherOf(s)
+  if (name && isAssignedPerson(name)) return [name]
   return []
 }
 
+/**
+ * So hai "tài nguyên" (tên người / mã phòng) bỏ qua dấu và hoa thường.
+ *
+ * Với tên người điều này là bắt buộc: cùng một giảng viên viết "Le Trong
+ * Nhan" ở nhóm này và "Lê Trọng Nhân" ở nhóm khác từng bị coi là hai người
+ * khác nhau, nên việc họ bị xếp hai lớp cùng giờ KHÔNG bị phát hiện.
+ */
 function sameResource(a: string, b: string): boolean {
-  return a.trim().toLowerCase() === b.trim().toLowerCase()
+  return normalizeVi(a) === normalizeVi(b)
 }
 
 /** schedule.day = 1…7 (T2…CN) */
@@ -161,9 +180,7 @@ function roomConflictMessage(
  * - **room**: cùng phòng + cùng thứ + giao tiết + giao tuần
  * Không xét cán bộ phụ trách.
  */
-export function findScheduleConflicts(
-  schedules: Schedule[]
-): ConflictIndex {
+export function findScheduleConflicts(schedules: Schedule[]): ConflictIndex {
   const conflicts: ScheduleConflict[] = []
   const byScheduleId = new Map<string, ScheduleConflict[]>()
   const conflictIds = new Set<string>()

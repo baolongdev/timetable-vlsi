@@ -37,8 +37,7 @@ export function CourseDeleteDialog({
                 <span className="font-medium text-foreground">
                   {course.code} — {course.name}
                 </span>
-                . Hành động này không thể hoàn tác trên phiên làm việc hiện
-                tại.
+                . Hành động này không thể hoàn tác trên phiên làm việc hiện tại.
               </>
             ) : (
               "Hành động này không thể hoàn tác."

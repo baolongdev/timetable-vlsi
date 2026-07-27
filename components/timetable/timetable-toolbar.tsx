@@ -1,7 +1,9 @@
 "use client"
 
 import * as React from "react"
-import { ChevronLeft, ChevronRight, Filter, Search, X } from "lucide-react"
+import { ChevronLeft, ChevronRight, Filter } from "lucide-react"
+
+import { SearchField } from "@/components/filters/search-field"
 
 import { controlGap } from "@/components/timetable/layout"
 import type { TimetableScrollState } from "@/components/timetable/timetable-grid"
@@ -17,7 +19,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { Input } from "@/components/ui/input"
 import {
   Select,
   SelectContent,
@@ -40,7 +41,9 @@ import {
 } from "@/lib/lecturer-staff"
 import { useLecturers } from "@/lib/lecturer-store"
 import { groupRoomsByBuilding } from "@/lib/room-groups"
+import { defaultTimetableFilters } from "@/lib/schedule-filters"
 import { cn } from "@/lib/utils"
+import { formatSectionLanguage, type SectionLanguage } from "@/types/section"
 import type { TimetableFilters } from "@/types/timetable"
 
 type SelectOption = { label: string; value: string }
@@ -50,6 +53,8 @@ type TimetableToolbarProps = {
   lecturers: string[]
   courses: string[]
   rooms: string[]
+  /** Ngôn ngữ có mặt trong dữ liệu — ẩn bộ lọc nếu chỉ có một */
+  languages: SectionLanguage[]
   searchInputRef?: React.RefObject<HTMLInputElement | null>
   onFiltersChange: (filters: TimetableFilters) => void
   /** Nút cuộn ngang lưới TKB (desktop) */
@@ -62,6 +67,7 @@ export function TimetableToolbar({
   lecturers,
   courses,
   rooms,
+  languages,
   searchInputRef,
   onFiltersChange,
   scrollState,
@@ -71,6 +77,7 @@ export function TimetableToolbar({
     filters.lecturer !== "all" && filters.lecturer,
     filters.course !== "all" && filters.course,
     filters.room !== "all" && filters.room,
+    filters.language !== "all" && filters.language,
     filters.search.trim(),
   ].filter(Boolean).length
 
@@ -78,14 +85,10 @@ export function TimetableToolbar({
     onFiltersChange({ ...filters, ...partial })
   }
 
-  const clearAll = () => {
-    onFiltersChange({
-      search: "",
-      lecturer: "all",
-      course: "all",
-      room: "all",
-    })
-  }
+  const clearAll = () => onFiltersChange(defaultTimetableFilters())
+
+  /** Chỉ một ngôn ngữ trong khoa → bộ lọc vô nghĩa, không hiện */
+  const showLanguageFilter = languages.length > 1
 
   const { lecturers: roster } = useLecturers()
 
@@ -119,6 +122,14 @@ export function TimetableToolbar({
     ],
     [rooms]
   )
+  // Nhãn dài trong bộ lọc ("Tiếng Việt (V)"), mã ngắn "V" giữ cho bảng
+  const languageItems = React.useMemo<SelectOption[]>(
+    () => [
+      { label: "Tất cả ngôn ngữ", value: "all" },
+      ...languages.map((l) => ({ label: formatSectionLanguage(l), value: l })),
+    ],
+    [languages]
+  )
   // Nhóm theo tòa: A4, B1, B10, C5…
   const roomBuildingGroups = React.useMemo(
     () => groupRoomsByBuilding(rooms),
@@ -130,34 +141,20 @@ export function TimetableToolbar({
   return (
     <div className="border-b border-border/60 bg-background pb-4">
       <div
-        className={cn(
-          "flex flex-col lg:flex-row lg:items-center",
-          controlGap
-        )}
+        className={cn("flex flex-col lg:flex-row lg:items-center", controlGap)}
       >
         <div
           data-tour="search"
-          className="relative w-full max-w-sm transition-all duration-150 focus-within:max-w-md"
+          className="w-full max-w-sm transition-all duration-150 focus-within:max-w-md"
         >
-          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            ref={searchInputRef}
+          <SearchField
+            inputRef={searchInputRef}
             value={filters.search}
-            onChange={(e) => update({ search: e.target.value })}
+            onValueChange={(v) => update({ search: v })}
             placeholder="Tìm môn học, mã môn, giảng viên…"
-            className="h-10 rounded-xl border-border/80 bg-background pr-9 pl-9 text-sm shadow-none transition-all duration-150 focus-visible:border-foreground/20"
-            aria-label="Search timetable"
+            label="Tìm trong thời khóa biểu"
+            inputClassName="border-border/80 bg-background text-sm transition-all duration-150 focus-visible:border-foreground/20"
           />
-          {filters.search ? (
-            <button
-              type="button"
-              onClick={() => update({ search: "" })}
-              className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-md p-0.5 text-muted-foreground transition-opacity hover:text-foreground"
-              aria-label="Clear search"
-            >
-              <X className="size-3.5" />
-            </button>
-          ) : null}
         </div>
 
         <div
@@ -176,20 +173,20 @@ export function TimetableToolbar({
                 onValueChange={(value) => update({ course: value ?? "all" })}
                 items={courseItems}
               >
-                <SelectTrigger className="h-10 w-[min(100%,17.5rem)] min-w-[14rem] max-w-[20rem] rounded-xl border-border/80 shadow-none sm:w-[18rem]">
+                <SelectTrigger className="h-10 w-[min(100%,17.5rem)] max-w-[20rem] min-w-[14rem] rounded-xl border-border/80 shadow-none sm:w-[18rem]">
                   <SelectValue placeholder="Môn học" />
                 </SelectTrigger>
                 <SelectContent
                   alignItemWithTrigger={false}
                   // Rộng hơn trigger — hiện đủ "CO1023 — Hệ thống số (TN)"
-                  className="w-[min(calc(100vw-2rem),28rem)] min-w-[18rem] max-w-[28rem]"
+                  className="w-[min(calc(100vw-2rem),28rem)] max-w-[28rem] min-w-[18rem]"
                 >
                   <SelectGroup>
                     {courseItems.map((item) => (
                       <SelectItem
                         key={item.value}
                         value={item.value}
-                        className="h-auto min-h-8 items-start whitespace-normal py-1.5 *:[span]:whitespace-normal *:[span]:leading-snug"
+                        className="h-auto min-h-8 items-start py-1.5 whitespace-normal *:[span]:leading-snug *:[span]:whitespace-normal"
                       >
                         {item.label}
                       </SelectItem>
@@ -210,7 +207,7 @@ export function TimetableToolbar({
                 </SelectTrigger>
                 <SelectContent
                   alignItemWithTrigger={false}
-                  className="min-w-(--anchor-width) max-w-sm"
+                  className="max-w-sm min-w-(--anchor-width)"
                 >
                   <SelectGroup>
                     <SelectItem value="all">Tất cả giảng viên</SelectItem>
@@ -226,7 +223,7 @@ export function TimetableToolbar({
                             {staffId ? (
                               <span className="flex w-full items-center justify-between gap-3">
                                 <span>{name}</span>
-                                <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
+                                <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
                                   MSCB {staffId}
                                 </span>
                               </span>
@@ -253,7 +250,7 @@ export function TimetableToolbar({
                 </SelectTrigger>
                 <SelectContent
                   alignItemWithTrigger={false}
-                  className="min-w-(--anchor-width) max-w-xs"
+                  className="max-w-xs min-w-(--anchor-width)"
                 >
                   <SelectGroup>
                     <SelectItem value="all">Tất cả phòng</SelectItem>
@@ -272,6 +269,34 @@ export function TimetableToolbar({
                 </SelectContent>
               </Select>
             </div>
+
+            {showLanguageFilter ? (
+              <div data-tour="filter-language">
+                <Select
+                  value={filters.language}
+                  onValueChange={(value) =>
+                    update({ language: value ?? "all" })
+                  }
+                  items={languageItems}
+                >
+                  <SelectTrigger className="h-10 w-[170px] rounded-xl border-border/80 shadow-none">
+                    <SelectValue placeholder="Ngôn ngữ" />
+                  </SelectTrigger>
+                  <SelectContent
+                    alignItemWithTrigger={false}
+                    className="max-w-xs min-w-(--anchor-width)"
+                  >
+                    <SelectGroup>
+                      {languageItems.map((item) => (
+                        <SelectItem key={item.value} value={item.value}>
+                          {item.label}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
+              </div>
+            ) : null}
           </div>
 
           <DropdownMenu>
@@ -310,7 +335,7 @@ export function TimetableToolbar({
                     <DropdownMenuRadioItem
                       key={name}
                       value={name}
-                      className="h-auto min-h-8 items-start whitespace-normal py-1.5"
+                      className="h-auto min-h-8 items-start py-1.5 whitespace-normal"
                     >
                       {name}
                     </DropdownMenuRadioItem>
@@ -365,6 +390,27 @@ export function TimetableToolbar({
                   ))}
                 </DropdownMenuRadioGroup>
               </DropdownMenuGroup>
+              {showLanguageFilter ? (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuGroup>
+                    <DropdownMenuLabel>Ngôn ngữ</DropdownMenuLabel>
+                    <DropdownMenuRadioGroup
+                      value={filters.language}
+                      onValueChange={(value) => update({ language: value })}
+                    >
+                      <DropdownMenuRadioItem value="all">
+                        Tất cả
+                      </DropdownMenuRadioItem>
+                      {languages.map((l) => (
+                        <DropdownMenuRadioItem key={l} value={l}>
+                          {formatSectionLanguage(l)}
+                        </DropdownMenuRadioItem>
+                      ))}
+                    </DropdownMenuRadioGroup>
+                  </DropdownMenuGroup>
+                </>
+              ) : null}
             </DropdownMenuContent>
           </DropdownMenu>
 
@@ -383,10 +429,7 @@ export function TimetableToolbar({
           {showScrollControls ? (
             <div
               data-tour="scroll"
-              className={cn(
-                "ml-auto hidden items-center md:flex",
-                controlGap
-              )}
+              className={cn("ml-auto hidden items-center md:flex", controlGap)}
             >
               <Tooltip>
                 <TooltipTrigger

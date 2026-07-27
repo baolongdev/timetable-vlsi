@@ -1,0 +1,29 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      # typecheck + lint + test — cùng một lệnh với lúc chạy máy local
+      - run: npm run ci
+
+      # Build cuối: bắt lỗi chỉ xuất hiện lúc Next dựng bundle
+      # (vd. import module server-only từ client component)
+      - run: npm run build
+        env:
+          # Build không cần DB thật; chỉ cần biến tồn tại
+          NEXT_PUBLIC_SITE_URL: http://localhost:3000

@@ -1,3 +1,11 @@
+/**
+ * Animated flowing navigation menu — vendored from:
+ * https://github.com/codrops/FlowingMenu
+ * License: MIT (Codrops / Linear)
+ *
+ * Modifications: converted to React + TypeScript, integrated with app theme.
+ * If upgrading, diff against the original source.
+ */
 "use client"
 
 import { useEffect, useRef, useState } from "react"
@@ -8,7 +16,12 @@ import "./FlowingMenu.css"
 export type FlowingMenuItem = {
   link: string
   text: string
-  image: string
+  /**
+   * Ảnh nền cho dải marquee. Không bắt buộc: trang chủ chạy thuần chữ, vì
+   * bản trước dùng ảnh ngẫu nhiên từ `picsum.photos` — mỗi lần tải một ảnh
+   * khác nhau, không liên quan gì tới nội dung, và cần mạng ngoài mới hiện.
+   */
+  image?: string
 }
 
 export type FlowingMenuProps = {
@@ -174,10 +187,12 @@ function MenuItem({
                 style={{ color: marqueeTextColor }}
               >
                 <span>{text}</span>
-                <div
-                  className="marquee__img"
-                  style={{ backgroundImage: `url(${image})` }}
-                />
+                {image ? (
+                  <div
+                    className="marquee__img"
+                    style={{ backgroundImage: `url(${image})` }}
+                  />
+                ) : null}
               </div>
             ))}
           </div>
@@ -190,11 +205,13 @@ function MenuItem({
 export default function FlowingMenu({
   items = [],
   speed = 15,
-  textColor = "#ffffff",
-  bgColor = "#120F17",
-  marqueeBgColor = "#ffffff",
-  marqueeTextColor = "#120F17",
-  borderColor = "#ffffff",
+  // Mặc định bám biến CSS của theme thay vì mã màu cứng, để component tự
+  // đúng ở cả chế độ sáng lẫn tối mà nơi gọi không phải truyền gì
+  textColor = "var(--foreground)",
+  bgColor = "var(--background)",
+  marqueeBgColor = "var(--foreground)",
+  marqueeTextColor = "var(--background)",
+  borderColor = "var(--border)",
 }: FlowingMenuProps) {
   return (
     <div className="menu-wrap" style={{ backgroundColor: bgColor }}>

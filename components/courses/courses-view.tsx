@@ -2,18 +2,18 @@
 
 import * as React from "react"
 import dynamic from "next/dynamic"
-import Link from "next/link"
 import { useParams } from "next/navigation"
 import {
   AlertTriangle,
-  ArrowLeft,
   BookOpen,
+  FilterX,
   CalendarDays,
   Pencil,
-  Search,
 } from "lucide-react"
 
 import { CourseRenameDialog } from "@/components/courses/course-rename-dialog"
+import { FilterSelect } from "@/components/filters/filter-select"
+import { SearchField } from "@/components/filters/search-field"
 import { PageBreadcrumb } from "@/components/layout/page-breadcrumb"
 import { PageMenubar } from "@/components/layout/page-menubar"
 import { LecturerChip } from "@/components/lecturer-chip"
@@ -29,17 +29,12 @@ const CourseSectionsDialog = dynamic(
 import { pagePad } from "@/components/timetable/layout"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
 
 import {
-  Select,
-  SelectContent,
   SelectGroup,
   SelectItem,
   SelectLabel,
   SelectSeparator,
-  SelectTrigger,
-  SelectValue,
 } from "@/components/ui/select"
 import {
   Tooltip,
@@ -59,29 +54,26 @@ import {
   formatLecturerWithStaffId,
   groupLecturersByRole,
 } from "@/lib/lecturer-staff"
+import { departmentStore, useDepartments } from "@/lib/department-store"
 import {
-  departmentStore,
+  assignedTeacherOf,
+  buildDeptSchedules,
   getEffectiveAssignment,
-  useDepartments,
-} from "@/lib/department-store"
+} from "@/lib/schedule-builder"
 import {
   findScheduleConflicts,
   summarizeConflictsFor,
   periodsOverlap,
   parseWeeksToSet,
+  setsIntersect,
 } from "@/lib/schedule-conflicts"
 import { useLecturers } from "@/lib/lecturer-store"
 import { cn } from "@/lib/utils"
 import type { Course } from "@/types/course"
 import type { CourseSection } from "@/types/section"
-import type { Schedule } from "@/types/timetable"
 
-function setsIntersect(a: Set<number>, b: Set<number>): boolean {
-  if (a.size === 0 || b.size === 0) return false
-  const [small, large] = a.size <= b.size ? [a, b] : [b, a]
-  for (const x of small) if (large.has(x)) return true
-  return false
-}
+/** Số dòng nạp thêm mỗi lần cuộn tới cuối bảng */
+const PAGE_SIZE = 20
 
 export function CoursesView() {
   const [search, setSearch] = React.useState("")
@@ -94,8 +86,7 @@ export function CoursesView() {
 
   // Khoa đang xem: theo ?dept=, mặc định khoa đầu tiên
   const dept = React.useMemo(
-    () =>
-      departments.find((d) => d.id === deptParam) ?? departments[0] ?? null,
+    () => departments.find((d) => d.id === deptParam) ?? departments[0] ?? null,
     [departments, deptParam]
   )
 
@@ -116,80 +107,73 @@ export function CoursesView() {
     }))
   }, [dept])
 
+  /** Cùng một danh sách Schedule dùng cho mọi tính toán bên dưới */
+  const schedules = React.useMemo(
+    () => (dept ? buildDeptSchedules(dept) : []),
+    [dept]
+  )
+
   // Trùng lịch toàn khoa (CB giảng dạy + phòng) — theo section
   const { conflictByCode, conflictByKey } = React.useMemo(() => {
     const byCode = new Map<string, { count: number; hint: string }>()
     // key = `${code}-${group}` → mô tả trùng (cho dialog nhóm lớp)
     const byKey = new Map<string, string>()
-    if (!dept) return { conflictByCode: byCode, conflictByKey: byKey }
+    if (schedules.length === 0) {
+      return { conflictByCode: byCode, conflictByKey: byKey }
+    }
 
-    // Section → Schedule để dùng lại findScheduleConflicts
-    // id giữ nguyên `${code}-${group}` để map ngược về nhóm
-    const schedules: Schedule[] = dept.sections.map((s) => {
-      const a = getEffectiveAssignment(dept, s)
-      return {
-        id: `${s.code}-${s.group}`,
-        courseCode: s.code,
-        courseName: s.courseName,
-        lecturer: a.teacher || "Chưa phân công",
-        teacher: a.teacher,
-        room: s.room,
-        day: s.day - 1,
-        startPeriod: s.startPeriod,
-        endPeriod: s.endPeriod,
-        className: s.group,
-        capacity: s.capacity,
-        weeks: s.weeksLabel,
-      }
-    })
     const index = findScheduleConflicts(schedules)
     for (const sch of schedules) {
       if (!index.conflictIds.has(sch.id)) continue
-      byKey.set(sch.id, summarizeConflictsFor(sch.id, index))
+      const hint = summarizeConflictsFor(sch.id, index)
+      byKey.set(sch.sectionKey, hint)
       const entry = byCode.get(sch.courseCode) ?? { count: 0, hint: "" }
       entry.count += 1
-      if (!entry.hint) entry.hint = summarizeConflictsFor(sch.id, index)
+      if (!entry.hint) entry.hint = hint
       byCode.set(sch.courseCode, entry)
     }
     return { conflictByCode: byCode, conflictByKey: byKey }
-  }, [dept])
+  }, [schedules])
 
-  /** Tên GV trùng lịch theo từng nhóm — dùng vô hiệu hóa trong picker */
+  /**
+   * Tên GV trùng lịch theo từng nhóm — dùng vô hiệu hóa trong picker.
+   *
+   * Tuần học được parse MỘT lần cho mỗi nhóm trước khi vào vòng lặp đôi.
+   * Bản trước gọi `parseWeeksToSet` ngay trong vòng trong, tức n² lần parse
+   * chuỗi + dựng Set cho mỗi lần render.
+   */
   const conflictingLecturersByKey = React.useMemo(() => {
     const map = new Map<string, Set<string>>()
-    if (!dept) return map
+    const n = schedules.length
+    if (n === 0) return map
 
-    const sections = dept.sections
-    const n = sections.length
+    const weeks = schedules.map((s) => parseWeeksToSet(s.weeks))
+    const teachers = schedules.map(assignedTeacherOf)
+
+    // Chỉ duyệt nửa trên rồi ghi cho cả hai chiều — bỏ được một nửa số cặp
     for (let i = 0; i < n; i++) {
-      const a = sections[i]
-      const aKey = `${a.code}-${a.group}`
-      const aWeeks = parseWeeksToSet(a.weeksLabel)
-      const aSchedule = {
-        day: a.day - 1,
-        startPeriod: a.startPeriod,
-        endPeriod: a.endPeriod,
-      }
+      for (let j = i + 1; j < n; j++) {
+        if (!periodsOverlap(schedules[i], schedules[j])) continue
+        if (!setsIntersect(weeks[i], weeks[j])) continue
 
-      for (let j = 0; j < n; j++) {
-        if (i === j) continue
-        const b = sections[j]
-        if (!periodsOverlap(aSchedule, { day: b.day - 1, startPeriod: b.startPeriod, endPeriod: b.endPeriod })) continue
-        if (!setsIntersect(aWeeks, parseWeeksToSet(b.weeksLabel))) continue
-
-        const bTeacher = getEffectiveAssignment(dept, b).teacher
-        if (!bTeacher || bTeacher.toLowerCase() === "chưa phân công") continue
-
-        let set = map.get(aKey)
-        if (!set) {
-          set = new Set()
-          map.set(aKey, set)
+        const ti = teachers[i]
+        const tj = teachers[j]
+        if (tj) {
+          const key = schedules[i].sectionKey
+          const set = map.get(key) ?? new Set<string>()
+          set.add(tj)
+          map.set(key, set)
         }
-        set.add(bTeacher)
+        if (ti) {
+          const key = schedules[j].sectionKey
+          const set = map.get(key) ?? new Set<string>()
+          set.add(ti)
+          map.set(key, set)
+        }
       }
     }
     return map
-  }, [dept])
+  }, [schedules])
 
   const effectiveCourses = React.useMemo<Course[]>(() => {
     if (!dept) return []
@@ -232,14 +216,20 @@ export function CoursesView() {
   const [renameOpen, setRenameOpen] = React.useState(false)
   const [renaming, setRenaming] = React.useState<Course | null>(null)
 
-  const PAGE_SIZE = 20
   const [visibleCount, setVisibleCount] = React.useState(PAGE_SIZE)
   const sentinelRef = React.useRef<HTMLDivElement>(null)
 
-  // Reset count khi filter/search đổi
-  React.useEffect(() => {
+  /**
+   * Đổi bộ lọc → quay lại trang đầu. Điều chỉnh state ngay trong render
+   * (pattern chính thức của React cho state phái sinh) thay vì effect, nếu
+   * không sẽ có một lượt render hiển thị danh sách cũ với count cũ.
+   */
+  const pageKey = `${search}|${lecturerFilter}`
+  const [prevPageKey, setPrevPageKey] = React.useState(pageKey)
+  if (prevPageKey !== pageKey) {
+    setPrevPageKey(pageKey)
     setVisibleCount(PAGE_SIZE)
-  }, [search, lecturerFilter])
+  }
 
   const openSections = (course: Course) => {
     setViewing(course)
@@ -303,7 +293,7 @@ export function CoursesView() {
               ]}
             />
             <div className="flex min-w-0 flex-col gap-1">
-              <h1 className="font-heading truncate text-2xl font-semibold tracking-tight">
+              <h1 className="truncate font-heading text-2xl font-semibold tracking-tight">
                 {dept ? `Môn học — ${dept.name}` : "Môn học"}
               </h1>
               <p className="text-sm break-words text-muted-foreground">
@@ -315,8 +305,8 @@ export function CoursesView() {
                     <span className="font-medium text-foreground/80">
                       {dept.fileName}
                     </span>{" "}
-                    · {effectiveCourses.length} môn ·{" "}
-                    {dept.sections.length} nhóm lớp
+                    · {effectiveCourses.length} môn · {dept.sections.length}{" "}
+                    nhóm lớp
                   </>
                 ) : (
                   <>Chưa có dữ liệu — upload file phân công</>
@@ -340,22 +330,23 @@ export function CoursesView() {
 
         {/* Toolbar */}
         <div className="flex min-w-0 shrink-0 flex-col gap-3 border-b border-border/60 pb-4 sm:flex-row sm:items-center">
-          <div
-            data-tour="courses-search"
-            className="relative w-full min-w-0 max-w-sm"
-          >
-            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
+          <div data-tour="courses-search" className="w-full max-w-sm min-w-0">
+            <SearchField
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onValueChange={setSearch}
               placeholder="Tìm theo mã môn, tên môn, giảng viên…"
-              className="h-10 w-full rounded-xl pl-9 shadow-none"
+              label="Tìm môn học"
             />
           </div>
           <div data-tour="courses-filter-lecturer" className="w-full sm:w-auto">
-            <Select
+            <FilterSelect
               value={lecturerFilter}
-              onValueChange={(value) => setLecturerFilter(value ?? "all")}
+              onValueChange={setLecturerFilter}
+              resetValue="all"
+              placeholder="Giảng viên"
+              clearLabel="Bỏ lọc theo giảng viên"
+              className="sm:w-[240px]"
+              contentClassName="max-w-sm"
               items={[
                 { label: "Tất cả giảng viên", value: "all" },
                 ...roster.map((l) => ({
@@ -364,41 +355,49 @@ export function CoursesView() {
                 })),
               ]}
             >
-              <SelectTrigger className="h-10 w-full shrink-0 rounded-xl sm:w-[240px]">
-                <SelectValue placeholder="Giảng viên" />
-              </SelectTrigger>
-              <SelectContent alignItemWithTrigger={false} className="max-w-sm">
-                <SelectGroup>
-                  <SelectItem value="all">Tất cả giảng viên</SelectItem>
-                </SelectGroup>
-                {groupLecturersByRole(undefined, roster).map((group, index) => (
-                  <SelectGroup key={group.role}>
-                    {index > 0 ? <SelectSeparator /> : null}
-                    <SelectLabel>{group.role}</SelectLabel>
-                    {group.names.map((name) => {
-                      const lecturer = roster.find(
-                        (l) => l.name === name
-                      )
-                      return (
-                        <SelectItem key={name} value={name}>
-                          {lecturer?.staffId ? (
-                            <span className="flex w-full items-center justify-between gap-3">
-                              <span>{name}</span>
-                              <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
-                                MSCB {lecturer.staffId}
-                              </span>
+              <SelectGroup>
+                <SelectItem value="all">Tất cả giảng viên</SelectItem>
+              </SelectGroup>
+              {groupLecturersByRole(undefined, roster).map((group, index) => (
+                <SelectGroup key={group.role}>
+                  {index > 0 ? <SelectSeparator /> : null}
+                  <SelectLabel>{group.role}</SelectLabel>
+                  {group.names.map((name) => {
+                    const lecturer = roster.find((l) => l.name === name)
+                    return (
+                      <SelectItem key={name} value={name}>
+                        {lecturer?.staffId ? (
+                          <span className="flex w-full items-center justify-between gap-3">
+                            <span>{name}</span>
+                            <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
+                              MSCB {lecturer.staffId}
                             </span>
-                          ) : (
-                            name
-                          )}
-                        </SelectItem>
-                      )
-                    })}
-                  </SelectGroup>
-                ))}
-              </SelectContent>
-            </Select>
+                          </span>
+                        ) : (
+                          name
+                        )}
+                      </SelectItem>
+                    )
+                  })}
+                </SelectGroup>
+              ))}
+            </FilterSelect>
           </div>
+
+          {search.trim() !== "" || lecturerFilter !== "all" ? (
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => {
+                setSearch("")
+                setLecturerFilter("all")
+              }}
+              className="h-10 shrink-0 gap-1.5 rounded-xl px-3 text-sm sm:ml-auto"
+            >
+              <FilterX className="size-4 opacity-70" />
+              Xóa lọc
+            </Button>
+          ) : null}
         </div>
 
         {/*
@@ -413,8 +412,8 @@ export function CoursesView() {
             containerClassName="overflow-visible"
             className={cn(
               "min-w-[800px] border-separate border-spacing-0",
-              "[&_td]:py-2.5 [&_th:first-child]:pl-4 [&_td:first-child]:pl-4",
-              "[&_th:last-child]:pr-4 [&_td:last-child]:pr-4"
+              "[&_td]:py-2.5 [&_td:first-child]:pl-4 [&_th:first-child]:pl-4",
+              "[&_td:last-child]:pr-4 [&_th:last-child]:pr-4"
             )}
           >
             <TableHeader className="sticky top-0 z-20 [&_tr]:border-b-0">
@@ -492,158 +491,158 @@ export function CoursesView() {
               ) : (
                 <>
                   {filtered.slice(0, visibleCount).map((course, index) => {
-                  // Mỗi MSMH một dòng riêng — chỉ đếm nhóm của đúng mã đó
-                  // (không gộp CO1024 (TN) vào CO1023 như trước)
-                  const sectionCount = effectiveSections.filter(
-                    (s) => s.code === course.code
-                  ).length
-                  const unassignedCount = dept
-                    ? dept.sections.filter(
-                        (s) =>
-                          s.code === course.code &&
-                          !getEffectiveAssignment(dept, s).teacher
-                      ).length
-                    : 0
-                  const conflict = conflictByCode.get(course.code)
+                    // Mỗi MSMH một dòng riêng — chỉ đếm nhóm của đúng mã đó
+                    // (không gộp CO1024 (TN) vào CO1023 như trước)
+                    const sectionCount = effectiveSections.filter(
+                      (s) => s.code === course.code
+                    ).length
+                    const unassignedCount = dept
+                      ? dept.sections.filter(
+                          (s) =>
+                            s.code === course.code &&
+                            !getEffectiveAssignment(dept, s).teacher
+                        ).length
+                      : 0
+                    const conflict = conflictByCode.get(course.code)
 
-                  return (
-                    <TableRow
-                      key={course.id}
-                      className={cn(sectionCount > 0 && "cursor-pointer")}
-                      onClick={() => {
-                        if (sectionCount > 0) openSections(course)
-                      }}
-                    >
-                      <TableCell className="text-center font-mono text-xs tabular-nums text-muted-foreground">
-                        {index + 1}
-                      </TableCell>
-                      <TableCell>
-                        <Badge
-                          variant="outline"
-                          className="font-mono text-[11px] tabular-nums text-muted-foreground"
-                        >
-                          {course.code}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="max-w-[240px] whitespace-normal">
-                        <span className="group/name flex items-center gap-1">
-                          <span className="font-medium tracking-tight">
-                            {course.name}
-                          </span>
-                          {conflict ? (
-                            <Tooltip>
-                              <TooltipTrigger
-                                render={
-                                   <span
-                                    className="inline-flex h-5 shrink-0 items-center gap-1 rounded-4xl bg-destructive/10 px-2 font-mono text-xs tabular-nums text-destructive"
-                                    onClick={(e) => e.stopPropagation()}
-                                  />
-                                }
-                              >
-                                <AlertTriangle className="size-3" />
-                                {conflict.count}
-                              </TooltipTrigger>
-                              <TooltipContent className="max-w-xs whitespace-pre-line">
-                                {conflict.hint}
-                              </TooltipContent>
-                            </Tooltip>
-                          ) : null}
-                          {dept ? (
-                            <Tooltip>
-                              <TooltipTrigger
-                                render={
-                                  <Button
-                                    variant="ghost"
-                                    size="icon-xs"
-                                    className="shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover/name:opacity-100"
-                                    onClick={(e) => {
-                                      e.stopPropagation()
-                                      setRenaming(course)
-                                      setRenameOpen(true)
-                                    }}
-                                    aria-label={`Đổi tên ${course.name}`}
-                                  />
-                                }
-                              >
-                                <Pencil />
-                              </TooltipTrigger>
-                              <TooltipContent>Đổi tên môn học</TooltipContent>
-                            </Tooltip>
-                          ) : null}
-                        </span>
-                      </TableCell>
-                      <TableCell className="text-center">
-                        {sectionCount > 0 ? (
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            className="h-7 gap-1 rounded-lg px-2 font-mono text-xs tabular-nums text-muted-foreground hover:text-foreground"
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              openSections(course)
-                            }}
-                          >
-                            <CalendarDays className="size-3.5 opacity-60" />
-                            {sectionCount} nhóm
-                          </Button>
-                        ) : (
-                          <span className="text-xs text-muted-foreground">
-                            —
-                          </span>
-                        )}
-                      </TableCell>
-                      <TableCell className="text-center">
-                        {unassignedCount > 0 ? (
+                    return (
+                      <TableRow
+                        key={course.id}
+                        className={cn(sectionCount > 0 && "cursor-pointer")}
+                        onClick={() => {
+                          if (sectionCount > 0) openSections(course)
+                        }}
+                      >
+                        <TableCell className="text-center font-mono text-xs text-muted-foreground tabular-nums">
+                          {index + 1}
+                        </TableCell>
+                        <TableCell>
                           <Badge
-                            variant="destructive"
-                            className="h-5 rounded-4xl bg-destructive/10 px-2 font-mono text-xs tabular-nums text-destructive"
+                            variant="outline"
+                            className="font-mono text-[11px] text-muted-foreground tabular-nums"
                           >
-                            {unassignedCount}
+                            {course.code}
                           </Badge>
-                        ) : (
-                          <span className="text-xs text-muted-foreground">
-                            —
+                        </TableCell>
+                        <TableCell className="max-w-[240px] whitespace-normal">
+                          <span className="group/name flex items-center gap-1">
+                            <span className="font-medium tracking-tight">
+                              {course.name}
+                            </span>
+                            {conflict ? (
+                              <Tooltip>
+                                <TooltipTrigger
+                                  render={
+                                    <span
+                                      className="inline-flex h-5 shrink-0 items-center gap-1 rounded-4xl bg-destructive/10 px-2 font-mono text-xs text-destructive tabular-nums"
+                                      onClick={(e) => e.stopPropagation()}
+                                    />
+                                  }
+                                >
+                                  <AlertTriangle className="size-3" />
+                                  {conflict.count}
+                                </TooltipTrigger>
+                                <TooltipContent className="max-w-xs whitespace-pre-line">
+                                  {conflict.hint}
+                                </TooltipContent>
+                              </Tooltip>
+                            ) : null}
+                            {dept ? (
+                              <Tooltip>
+                                <TooltipTrigger
+                                  render={
+                                    <Button
+                                      variant="ghost"
+                                      size="icon-xs"
+                                      className="shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover/name:opacity-100"
+                                      onClick={(e) => {
+                                        e.stopPropagation()
+                                        setRenaming(course)
+                                        setRenameOpen(true)
+                                      }}
+                                      aria-label={`Đổi tên ${course.name}`}
+                                    />
+                                  }
+                                >
+                                  <Pencil />
+                                </TooltipTrigger>
+                                <TooltipContent>Đổi tên môn học</TooltipContent>
+                              </Tooltip>
+                            ) : null}
                           </span>
-                        )}
-                      </TableCell>
-                      <TableCell className="whitespace-normal">
-                        {course.leadLecturer ? (
-                          <LecturerChip name={course.leadLecturer} />
-                        ) : (
-                          <span className="text-xs text-muted-foreground">
-                            —
-                          </span>
-                        )}
-                      </TableCell>
-                      <TableCell className="hidden max-w-[280px] whitespace-normal lg:table-cell">
-                        {course.theoryLecturers.length > 0 ? (
-                          <div className="flex flex-wrap gap-1">
-                            {course.theoryLecturers.map((name) => (
-                              <LecturerChip key={name} name={name} />
-                            ))}
-                          </div>
-                        ) : (
-                          <span className="text-xs text-muted-foreground">
-                            —
-                          </span>
-                        )}
-                      </TableCell>
-                      <TableCell className="hidden max-w-[280px] whitespace-normal xl:table-cell">
-                        {course.practiceLecturers.length > 0 ? (
-                          <div className="flex flex-wrap gap-1">
-                            {course.practiceLecturers.map((name) => (
-                              <LecturerChip key={name} name={name} />
-                            ))}
-                          </div>
-                        ) : (
-                          <span className="text-xs text-muted-foreground">
-                            —
-                          </span>
-                        )}
-                      </TableCell>
-                    </TableRow>
-                  )
-                })}
+                        </TableCell>
+                        <TableCell className="text-center">
+                          {sectionCount > 0 ? (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="h-7 gap-1 rounded-lg px-2 font-mono text-xs text-muted-foreground tabular-nums hover:text-foreground"
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                openSections(course)
+                              }}
+                            >
+                              <CalendarDays className="size-3.5 opacity-60" />
+                              {sectionCount} nhóm
+                            </Button>
+                          ) : (
+                            <span className="text-xs text-muted-foreground">
+                              —
+                            </span>
+                          )}
+                        </TableCell>
+                        <TableCell className="text-center">
+                          {unassignedCount > 0 ? (
+                            <Badge
+                              variant="destructive"
+                              className="h-5 rounded-4xl bg-destructive/10 px-2 font-mono text-xs text-destructive tabular-nums"
+                            >
+                              {unassignedCount}
+                            </Badge>
+                          ) : (
+                            <span className="text-xs text-muted-foreground">
+                              —
+                            </span>
+                          )}
+                        </TableCell>
+                        <TableCell className="whitespace-normal">
+                          {course.leadLecturer ? (
+                            <LecturerChip name={course.leadLecturer} />
+                          ) : (
+                            <span className="text-xs text-muted-foreground">
+                              —
+                            </span>
+                          )}
+                        </TableCell>
+                        <TableCell className="hidden max-w-[280px] whitespace-normal lg:table-cell">
+                          {course.theoryLecturers.length > 0 ? (
+                            <div className="flex flex-wrap gap-1">
+                              {course.theoryLecturers.map((name) => (
+                                <LecturerChip key={name} name={name} />
+                              ))}
+                            </div>
+                          ) : (
+                            <span className="text-xs text-muted-foreground">
+                              —
+                            </span>
+                          )}
+                        </TableCell>
+                        <TableCell className="hidden max-w-[280px] whitespace-normal xl:table-cell">
+                          {course.practiceLecturers.length > 0 ? (
+                            <div className="flex flex-wrap gap-1">
+                              {course.practiceLecturers.map((name) => (
+                                <LecturerChip key={name} name={name} />
+                              ))}
+                            </div>
+                          ) : (
+                            <span className="text-xs text-muted-foreground">
+                              —
+                            </span>
+                          )}
+                        </TableCell>
+                      </TableRow>
+                    )
+                  })}
                   {visibleCount < filtered.length ? (
                     <TableRow>
                       <TableCell
@@ -651,7 +650,7 @@ export function CoursesView() {
                         className="h-10 py-2 text-center text-xs text-muted-foreground"
                       >
                         <div className="flex items-center justify-center gap-2">
-                          <Skeleton className="h-3 w-3 rounded-full animate-pulse" />
+                          <Skeleton className="h-3 w-3 animate-pulse rounded-full" />
                           Đang tải thêm&hellip;
                         </div>
                       </TableCell>

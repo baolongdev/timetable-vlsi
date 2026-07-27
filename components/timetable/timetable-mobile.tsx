@@ -4,7 +4,7 @@ import { AlertTriangle, Clock, GraduationCap, MapPin } from "lucide-react"
 
 import { pagePadX } from "@/components/timetable/layout"
 import { Badge } from "@/components/ui/badge"
-import { DAYS, getPeriodRangeLabel } from "@/data/timetable"
+import { DAYS, getPeriodRangeLabel } from "@/data/timetable-constants"
 import { getLecturerColor } from "@/lib/lecturer-colors"
 import {
   formatLecturerWithStaffId,
@@ -62,19 +62,19 @@ export function TimetableMobile({
                         "rounded-2xl border border-border/80 bg-background p-4 text-left shadow-none select-none",
                         "transition-all duration-150 ease-out",
                         "hover:-translate-y-px hover:border-foreground/20 hover:shadow-sm",
-                        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30",
+                        "focus-visible:ring-2 focus-visible:ring-ring/30 focus-visible:outline-none",
                         hasConflict &&
                           "border-destructive/50 ring-1 ring-destructive/20"
                       )}
                     >
                       <div className="flex flex-col gap-2">
-                        <p className="text-base font-semibold leading-snug tracking-tight text-foreground">
+                        <p className="text-base leading-snug font-semibold tracking-tight text-foreground">
                           {schedule.courseName}
                         </p>
                         <div className="flex flex-wrap items-center gap-1.5">
                           <Badge
                             variant="outline"
-                            className="font-mono text-[11px] tabular-nums text-muted-foreground"
+                            className="font-mono text-[11px] text-muted-foreground tabular-nums"
                           >
                             {schedule.courseCode}
                           </Badge>
@@ -119,7 +119,7 @@ export function TimetableMobile({
                             {schedule.room}
                           </div>
                         </div>
-                        <p className="flex items-center gap-1.5 font-mono text-xs tabular-nums text-muted-foreground">
+                        <p className="flex items-center gap-1.5 font-mono text-xs text-muted-foreground tabular-nums">
                           <Clock className="size-3 opacity-60" />
                           {timeRange}
                         </p>

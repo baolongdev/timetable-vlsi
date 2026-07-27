@@ -3,9 +3,15 @@
 import * as React from "react"
 import dynamic from "next/dynamic"
 import { useParams } from "next/navigation"
-import { FileSpreadsheet, AlertTriangle, DoorOpen, UserRound } from "lucide-react"
+import {
+  FileSpreadsheet,
+  AlertTriangle,
+  DoorOpen,
+  UserRound,
+} from "lucide-react"
 
 import { UploadAssignmentButton } from "@/components/import/upload-assignment-button"
+import { TimetableSkeleton } from "@/components/skeletons"
 import { ConflictDrawer } from "@/components/timetable/conflict-drawer"
 import { pagePad, sectionGap } from "@/components/timetable/layout"
 import { TimetableEmpty } from "@/components/timetable/timetable-empty"
@@ -30,6 +36,7 @@ import {
   summarizeConflictsFor,
   periodsOverlap,
   parseWeeksToSet,
+  setsIntersect,
   type ScheduleConflict,
 } from "@/lib/schedule-conflicts"
 
@@ -44,49 +51,38 @@ const TimetableDialog = dynamic(
 import { Button } from "@/components/ui/button"
 
 import {
+  defaultTimetableFilters,
   filterSchedules,
   getUniqueCourses,
+  getUniqueLanguages,
   getUniqueLecturers,
   getUniqueRooms,
-} from "@/data/timetable"
+} from "@/lib/schedule-filters"
+import { departmentStore, useDepartments } from "@/lib/department-store"
 import {
-  departmentStore,
+  assignedTeacherOf,
+  buildDeptSchedules,
   getEffectiveAssignment,
-  useDepartments,
-} from "@/lib/department-store"
+} from "@/lib/schedule-builder"
 import { appToast } from "@/lib/app-toast"
 import { cn } from "@/lib/utils"
-import { sectionKey } from "@/types/import"
 import type { Schedule, TimetableFilters } from "@/types/timetable"
 
-const INITIAL_FILTERS: TimetableFilters = {
-  search: "",
-  lecturer: "all",
-  course: "all",
-  room: "all",
-}
-
-function setsIntersectSimple(a: Set<number>, b: Set<number>): boolean {
-  if (a.size === 0 || b.size === 0) return false
-  const [small, large] = a.size <= b.size ? [a, b] : [b, a]
-  for (const x of small) if (large.has(x)) return true
-  return false
-}
-
 export function TimetableView() {
-  const [filters, setFilters] =
-    React.useState<TimetableFilters>(INITIAL_FILTERS)
-  const [selected, setSelected] = React.useState<Schedule | null>(null)
+  const [filters, setFilters] = React.useState<TimetableFilters>(
+    defaultTimetableFilters
+  )
+  /** Chỉ giữ id — object schedule luôn được suy ra từ dữ liệu mới nhất */
+  const [selectedId, setSelectedId] = React.useState<string | null>(null)
   const [dialogOpen, setDialogOpen] = React.useState(false)
   const [conflictWarning, setConflictWarning] = React.useState<{
     schedule: Schedule
     conflicts: ScheduleConflict[]
   } | null>(null)
-  const [scrollState, setScrollState] =
-    React.useState<TimetableScrollState>({
-      canScrollLeft: false,
-      canScrollRight: false,
-    })
+  const [scrollState, setScrollState] = React.useState<TimetableScrollState>({
+    canScrollLeft: false,
+    canScrollRight: false,
+  })
   const searchInputRef = React.useRef<HTMLInputElement>(null)
   const gridRef = React.useRef<TimetableGridHandle>(null)
 
@@ -94,48 +90,29 @@ export function TimetableView() {
     gridRef.current?.scrollByViewport(direction)
   }, [])
 
-  const { departments, version, hydrated } = useDepartments()
+  const { departments, hydrated } = useDepartments()
   const params = useParams<{ dept?: string }>()
   const deptParam = params.dept ?? null
 
-  // Khoa đang xem: theo ?dept=, mặc định khoa đầu tiên
-  // `version` buộc recompute khi assign() — không chỉ dựa ref dept
+  // Khoa đang xem: theo route param, mặc định khoa đầu tiên.
+  // Mọi mutate của store đều tạo mảng `departments` mới nên chỉ cần phụ
+  // thuộc vào nó — `version` là dependency thừa.
   const dept = React.useMemo(
-    () =>
-      departments.find((d) => d.id === deptParam) ?? departments[0] ?? null,
-    [departments, deptParam, version]
+    () => departments.find((d) => d.id === deptParam) ?? departments[0] ?? null,
+    [departments, deptParam]
   )
 
-  const baseSchedules = React.useMemo<Schedule[]>(() => {
-    if (!dept) return []
-    return dept.sections
-      .map((s, i) => {
-        const a = getEffectiveAssignment(dept, s)
-        const teacher = a.teacher
-        return {
-          id: `${sectionKey(s)}-${i}`,
-          courseCode: s.code,
-          courseName: s.courseName,
-          lecturer: teacher || "Chưa phân công",
-          teacher,
-          room: s.room,
-          // Excel: Thứ 2–8 (8=CN) → schedule.day 0–6 (T2–CN)
-          day: s.day - 1,
-          startPeriod: s.startPeriod,
-          endPeriod: s.endPeriod,
-          className: s.group,
-          capacity: s.capacity,
-          weeks: s.weeksLabel,
-        }
-      })
-  }, [dept, version])
+  const baseSchedules = React.useMemo<Schedule[]>(
+    () => (dept ? buildDeptSchedules(dept) : []),
+    [dept]
+  )
 
   const filtered = React.useMemo(
     () => filterSchedules(baseSchedules, filters),
     [baseSchedules, filters]
   )
 
-  /** Trùng lịch toàn khoa — recompute mỗi khi version/baseSchedules đổi */
+  /** Trùng lịch toàn khoa — recompute mỗi khi baseSchedules đổi */
   const conflictIndex = React.useMemo(
     () => findScheduleConflicts(baseSchedules),
     [baseSchedules]
@@ -155,18 +132,17 @@ export function TimetableView() {
     return map
   }, [baseSchedules])
 
-  // Đồng bộ card đang mở với data mới (phân công) — không giữ snapshot cũ
-  React.useEffect(() => {
-    if (!selected) return
-    const latest = baseSchedules.find((s) => s.id === selected.id)
-    if (!latest) return
-    if (
-      latest.teacher !== selected.teacher ||
-      latest.lecturer !== selected.lecturer
-    ) {
-      setSelected(latest)
-    }
-  }, [baseSchedules, selected])
+  /**
+   * Card đang mở luôn lấy bản mới nhất từ `baseSchedules` thay vì giữ một
+   * snapshot rồi đồng bộ lại bằng effect + setState (gây cascading render).
+   */
+  const selected = React.useMemo(
+    () =>
+      selectedId
+        ? (baseSchedules.find((s) => s.id === selectedId) ?? null)
+        : null,
+    [selectedId, baseSchedules]
+  )
 
   const selectedConflictMessages = React.useMemo(() => {
     if (!selected) return undefined
@@ -182,9 +158,9 @@ export function TimetableView() {
     for (const s of baseSchedules) {
       if (s.id === selected.id) continue
       if (!periodsOverlap(selected, s)) continue
-      if (!setsIntersectSimple(selectedWeeks, parseWeeksToSet(s.weeks))) continue
-      const name = s.teacher?.trim() || s.lecturer?.trim()
-      if (name && name.toLowerCase() !== "chưa phân công") set.add(name)
+      if (!setsIntersect(selectedWeeks, parseWeeksToSet(s.weeks))) continue
+      const name = assignedTeacherOf(s)
+      if (name) set.add(name)
     }
     return set.size > 0 ? set : undefined
   }, [selected, baseSchedules])
@@ -201,6 +177,10 @@ export function TimetableView() {
     () => getUniqueRooms(baseSchedules),
     [baseSchedules]
   )
+  const languages = React.useMemo(
+    () => getUniqueLanguages(baseSchedules),
+    [baseSchedules]
+  )
 
   const handleSelect = (schedule: Schedule) => {
     const conflicts = conflictIndex.byScheduleId.get(schedule.id)
@@ -208,21 +188,16 @@ export function TimetableView() {
       setConflictWarning({ schedule, conflicts })
       return
     }
-    setSelected(schedule)
+    setSelectedId(schedule.id)
     setDialogOpen(true)
   }
 
-  const clearFilters = () => setFilters(INITIAL_FILTERS)
-
-  /** schedule.id có dạng `${code}-${group}-${i}` — cắt index cuối */
-  const scheduleKey = (scheduleId: string) =>
-    scheduleId.replace(/-\d+$/, "")
+  const clearFilters = () => setFilters(defaultTimetableFilters())
 
   const currentAssignment = React.useMemo(() => {
     if (!dept || !selected) return undefined
-    const key = scheduleKey(selected.id)
     const section = dept.sections.find(
-      (s) => `${s.code}-${s.group}` === key
+      (s) => `${s.code}-${s.group}` === selected.sectionKey
     )
     if (!section) return undefined
     return getEffectiveAssignment(dept, section)
@@ -333,6 +308,7 @@ export function TimetableView() {
           lecturers={lecturers}
           courses={courses}
           rooms={rooms}
+          languages={languages}
           searchInputRef={searchInputRef}
           onFiltersChange={setFilters}
           scrollState={scrollState}
@@ -341,11 +317,9 @@ export function TimetableView() {
 
         <main className="min-h-0 flex-1 overflow-hidden">
           {!hydrated ? (
-            <div className="flex h-full min-h-[280px] items-center justify-center px-6">
-              <p className="text-sm text-muted-foreground">
-                Đang tải thời khóa biểu&hellip;
-              </p>
-            </div>
+            // Skeleton đúng hình lưới thay vì một dòng chữ — không nhảy layout
+            // khi dữ liệu về, và đồng bộ với các trang còn lại
+            <TimetableSkeleton />
           ) : !dept ? (
             // Chưa có khoa nào — hướng dẫn upload
             <div className="flex h-full min-h-[280px] flex-col items-center justify-center gap-4 px-6 text-center">
@@ -357,8 +331,8 @@ export function TimetableView() {
                   Chưa có dữ liệu thời khóa biểu
                 </p>
                 <p className="text-sm text-muted-foreground">
-                  Upload file Excel phân công giảng dạy (.xlsx) và chọn
-                  khoa / tổ để hiển thị lịch học.
+                  Upload file Excel phân công giảng dạy (.xlsx) và chọn khoa /
+                  tổ để hiển thị lịch học.
                 </p>
               </div>
               <div data-tour="upload">
@@ -422,8 +396,7 @@ export function TimetableView() {
                   const otherId =
                     c.aId === conflictWarning.schedule.id ? c.bId : c.aId
                   const other = scheduleById.get(otherId)
-                  const Icon =
-                    c.kind === "lecturer" ? UserRound : DoorOpen
+                  const Icon = c.kind === "lecturer" ? UserRound : DoorOpen
                   const kindLabel =
                     c.kind === "lecturer"
                       ? "Trùng giảng viên"
@@ -456,12 +429,8 @@ export function TimetableView() {
                               {other.courseCode} · nhóm {other.className}
                             </span>
                           </p>
-                          <p>
-                            {other.courseName}
-                          </p>
-                          <p className="text-muted-foreground/70">
-                            {c.title}
-                          </p>
+                          <p>{other.courseName}</p>
+                          <p className="text-muted-foreground/70">{c.title}</p>
                         </div>
                       ) : (
                         <p className="text-xs text-muted-foreground">
@@ -498,13 +467,9 @@ export function TimetableView() {
         onAssignmentChange={
           dept && selected
             ? (patch) => {
-                // Ghi store → version++ → baseSchedules + conflictIndex recompute realtime
-                departmentStore.assign(
-                  dept.id,
-                  scheduleKey(selected.id),
-                  patch
-                )
-                // selected được sync qua useEffect từ baseSchedules
+                // Ghi store → departments đổi ref → baseSchedules và
+                // conflictIndex tự recompute, `selected` bám theo id
+                departmentStore.assign(dept.id, selected.sectionKey, patch)
               }
             : undefined
         }

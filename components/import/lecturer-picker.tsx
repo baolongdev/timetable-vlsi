@@ -46,10 +46,7 @@ type LecturerPickerProps = {
   filterDepartmentId?: string
 }
 
-function isLecturerInDept(
-  l: Lecturer,
-  departmentId: string
-): boolean {
+function isLecturerInDept(l: Lecturer, departmentId: string): boolean {
   return (
     l.departmentId === departmentId ||
     (l.guestDepartmentIds ?? []).includes(departmentId)
@@ -74,9 +71,7 @@ export function LecturerPicker({
 
   const filteredLecturers = React.useMemo(() => {
     if (!filterDepartmentId) return lecturers
-    return lecturers.filter((l) =>
-      isLecturerInDept(l, filterDepartmentId)
-    )
+    return lecturers.filter((l) => isLecturerInDept(l, filterDepartmentId))
   }, [lecturers, filterDepartmentId])
 
   const groups = React.useMemo(
@@ -112,7 +107,12 @@ export function LecturerPicker({
         }}
         items={items}
       >
-        <SelectTrigger className={cn("h-8 w-full min-w-0 rounded-lg border-border/80 text-[13px] shadow-none", className)}>
+        <SelectTrigger
+          className={cn(
+            "h-8 w-full min-w-0 rounded-lg border-border/80 text-[13px] shadow-none",
+            className
+          )}
+        >
           <SelectValue placeholder={placeholder}>
             {(selected: string | null) => {
               if (!selected || selected === EMPTY) return placeholder
@@ -122,7 +122,7 @@ export function LecturerPicker({
         </SelectTrigger>
         <SelectContent
           alignItemWithTrigger={false}
-          className="min-w-(--anchor-width) max-w-96"
+          className="max-w-96 min-w-(--anchor-width)"
         >
           <SelectGroup>
             <SelectItem value={EMPTY}>{placeholder}</SelectItem>
@@ -134,9 +134,7 @@ export function LecturerPicker({
               {group.names.map((name) => {
                 const staffId = getStaffIdByName(name, filteredLecturers)
                 const isDisabled = disabledValues?.has(name) ?? false
-                const lecturer = filteredLecturers.find(
-                  (l) => l.name === name
-                )
+                const lecturer = filteredLecturers.find((l) => l.name === name)
                 const isGuest =
                   filterDepartmentId &&
                   lecturer &&
@@ -147,9 +145,7 @@ export function LecturerPicker({
                     value={name}
                     disabled={isDisabled}
                     title={
-                      isDisabled
-                        ? "Trùng lịch với nhóm đang xem"
-                        : undefined
+                      isDisabled ? "Trùng lịch với nhóm đang xem" : undefined
                     }
                   >
                     {staffId ? (
@@ -165,7 +161,7 @@ export function LecturerPicker({
                             <AlertTriangle className="size-3 shrink-0 text-destructive" />
                           ) : null}
                         </span>
-                        <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
+                        <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
                           MSCB {staffId}
                         </span>
                       </span>
@@ -176,7 +172,7 @@ export function LecturerPicker({
                           <span title="Thỉnh giảng">
                             <ArrowRightLeft className="size-3 shrink-0 text-amber-500" />
                           </span>
-                          ) : null}
+                        ) : null}
                         {isDisabled ? (
                           <AlertTriangle className="size-3 shrink-0 text-destructive" />
                         ) : null}

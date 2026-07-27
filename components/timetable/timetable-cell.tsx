@@ -1,6 +1,6 @@
 import { Plus } from "lucide-react"
 
-import { PERIODS } from "@/data/timetable"
+import { PERIODS } from "@/data/timetable-constants"
 import { cn } from "@/lib/utils"
 
 type TimetableCellProps = {
