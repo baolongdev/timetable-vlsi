@@ -80,6 +80,22 @@ export const lecturerStore = {
       staffId: data.staffId,
     }
 
+    // Validate staffId uniqueness (MSCB)
+    const trimmedStaffId = data.staffId?.trim()
+    if (trimmedStaffId) {
+      const duplicate = current.find(
+        (l) =>
+          l.staffId?.trim() === trimmedStaffId && l.id !== data.id
+      )
+      if (duplicate) {
+        appToast.error(
+          "MSCB đã tồn tại",
+          `MSCB «${trimmedStaffId}» đã thuộc về «${duplicate.name}»`
+        )
+        return null
+      }
+    }
+
     if (data.id) {
       const prev = current.find((l) => l.id === data.id)
       store.write(

@@ -7,6 +7,8 @@ import {
   requestHasValidPolicyPassword,
 } from "@/lib/dept-policy"
 import { hasMongo } from "@/lib/mongo"
+import { rateLimit } from "@/lib/rate-limit"
+import { getClientIp, hashClientIp } from "@/lib/client-ip"
 
 /**
  * Gác chung cho MỌI route handler ghi dữ liệu.
@@ -15,7 +17,8 @@ import { hasMongo } from "@/lib/mongo"
  * Thứ tự kiểm tra:
  * 1. Mongo đã cấu hình chưa (503)
  * 2. Server có đặt DEPT_POLICY_PASSWORD chưa — fail closed (503)
- * 3. Request có gửi đúng mật khẩu chưa (401)
+ * 3. Rate limit theo IP (429)
+ * 4. Request có gửi đúng mật khẩu chưa (401)
  */
 export function guardWrite(request: Request): NextResponse | null {
   if (!hasMongo()) {
@@ -27,6 +30,15 @@ export function guardWrite(request: Request): NextResponse | null {
       { status: 503 }
     )
   }
+  const ip = getClientIp(request as never)
+  const key = `write:${hashClientIp(ip)}`
+  const rl = rateLimit(key, 60, 60_000)
+  if (!rl.ok) {
+    return NextResponse.json(
+      { error: "rate_limited", retryAfter: rl.retryAfter },
+      { status: 429, headers: { "Retry-After": String(rl.retryAfter) } }
+    )
+  }
   if (!requestHasValidPolicyPassword(request.headers)) {
     return NextResponse.json(
       { error: "policy_password_required" },
@@ -36,10 +48,21 @@ export function guardWrite(request: Request): NextResponse | null {
   return null
 }
 
-/** Gác cho route chỉ đọc — chỉ cần Mongo */
-export function guardRead(): NextResponse | null {
+/** Gác cho route chỉ đọc — cần Mongo + rate limit */
+export function guardRead(request?: Request): NextResponse | null {
   if (!hasMongo()) {
     return NextResponse.json({ error: "mongo_not_configured" }, { status: 503 })
+  }
+  if (request) {
+    const ip = getClientIp(request as never)
+    const key = `read:${hashClientIp(ip)}`
+    const rl = rateLimit(key, 120, 60_000)
+    if (!rl.ok) {
+      return NextResponse.json(
+        { error: "rate_limited", retryAfter: rl.retryAfter },
+        { status: 429, headers: { "Retry-After": String(rl.retryAfter) } }
+      )
+    }
   }
   return null
 }

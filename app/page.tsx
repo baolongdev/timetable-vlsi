@@ -1,13 +1,13 @@
 import type { Metadata } from "next"
 
-import { HomeMenu } from "@/components/home-menu"
+import LandingPage from "@/components/landing-page"
 
 export const metadata: Metadata = {
   title: "Trang chủ",
   description:
-    "Điều hướng nhanh: thời khóa biểu, quản lý môn học và giảng viên Tổ VLSI.",
+    "Schedule Master — Quản lý thời khóa biểu học kỳ Tổ Kỹ thuật Máy tính. Phân công giảng dạy, môn học và lịch bảo vệ đồ án.",
 }
 
 export default function HomePage() {
-  return <HomeMenu />
+  return <LandingPage />
 }

@@ -140,10 +140,14 @@ export function parsePeople(raw: string): CouncilPerson[] {
 
 export function parseStudents(raw: string): CouncilStudent[] {
   const out: CouncilStudent[] = []
+  const seen = new Set<string>()
   for (const part of splitCell(raw)) {
     const m = part.match(STUDENT_RE)
     if (m) {
-      out.push({ studentId: m[1], name: m[2].trim(), program: m[3].trim() })
+      const id = m[1]
+      if (seen.has(id)) continue
+      seen.add(id)
+      out.push({ studentId: id, name: m[2].trim(), program: m[3].trim() })
       continue
     }
     // Không khớp khuôn: vẫn giữ lại nguyên văn thay vì bỏ đi im lặng

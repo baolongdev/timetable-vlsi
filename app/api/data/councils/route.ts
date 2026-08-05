@@ -25,8 +25,8 @@ function isCouncilBatch(v: unknown): v is CouncilBatch {
 }
 
 /** GET — các đợt bảo vệ đã nhập */
-export async function GET() {
-  const denied = guardRead()
+export async function GET(request: NextRequest) {
+  const denied = guardRead(request)
   if (denied) return denied
   try {
     const councils = await loadAllCouncilBatches()
@@ -62,10 +62,12 @@ export async function PUT(request: NextRequest) {
     const ids = new Set(list.map((b) => b.id))
 
     if (ids.size === 0) {
-      await col.deleteMany({})
-    } else {
-      await col.deleteMany({ _id: { $nin: [...ids] } })
+      return NextResponse.json(
+        { error: "empty_list_not_allowed" },
+        { status: 400 }
+      )
     }
+    await col.deleteMany({ _id: { $nin: [...ids] } })
 
     if (list.length > 0) {
       await col.bulkWrite(

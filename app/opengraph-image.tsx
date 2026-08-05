@@ -53,7 +53,7 @@ export default function OpengraphImage() {
               color: "#a1a1aa",
             }}
           >
-            Tổ VLSI · Kỹ thuật Máy tính
+            Tổ Kỹ thuật Máy tính
           </div>
           <div
             style={{
@@ -64,7 +64,7 @@ export default function OpengraphImage() {
               lineHeight: 1,
             }}
           >
-            Timetable
+            Schedule Master
           </div>
           <div
             style={{

@@ -29,7 +29,7 @@ import { formatISODateVi } from "@/lib/excel-date"
 import { useLecturers } from "@/lib/lecturer-store"
 import { normalizeVi } from "@/lib/vi-text"
 import { cn } from "@/lib/utils"
-import { COUNCIL_KIND_LABEL, type CouncilRole } from "@/types/council"
+import { COUNCIL_KIND_LABEL, COUNCIL_KIND_COLOR, type CouncilRole } from "@/types/council"
 
 const ROLE_TONE: Record<CouncilRole, string> = {
   "Chủ tịch": "bg-primary/10 text-primary border-primary/20",
@@ -341,7 +341,7 @@ export function CouncilPersonView() {
                       </div>
 
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <Badge variant="outline" className="text-[11px]">
+                        <Badge variant="outline" className={`text-[11px] ${COUNCIL_KIND_COLOR[council.kind]}`}>
                           {COUNCIL_KIND_LABEL[council.kind]}
                         </Badge>
                         <Badge

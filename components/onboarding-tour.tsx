@@ -69,9 +69,9 @@ function buildHomeSteps(): DriveStep[] {
   return [
     {
       popover: {
-        title: "Chào mừng — VLSI Timetable",
+        title: "Chào mừng — Schedule Master",
         description: desc(
-          "<strong>ACLAB TEAM</strong> · Thời khóa biểu học kỳ Tổ VLSI.",
+          "<strong>ACLAB TEAM</strong> · Schedule Master — Thời khóa biểu học kỳ Tổ Kỹ thuật Máy tính.",
           "Trang chủ: chọn nhanh Khoa, Timetable, Môn học hoặc Giảng viên.",
           "Di chuột (hoặc chạm) vào từng hàng menu, rồi bấm để vào trang."
         ),
@@ -207,9 +207,9 @@ function buildTimetableSteps(): DriveStep[] {
   return [
     {
       popover: {
-        title: "Chào mừng — VLSI Timetable",
+        title: "Chào mừng — Schedule Master",
         description: desc(
-          "<strong>ACLAB TEAM</strong> · Thời khóa biểu: xem lịch, lọc, phân công cán bộ và theo dõi cảnh báo trùng lịch.",
+          "<strong>ACLAB TEAM</strong> · Schedule Master — xem lịch, lọc, phân công cán bộ và theo dõi cảnh báo trùng lịch.",
           "<strong>Tour này gồm:</strong> điều hướng · tìm &amp; lọc · lưới lịch · trùng lịch · import · phím tắt."
         ),
         align: "center",
@@ -401,7 +401,7 @@ function buildTimetableSteps(): DriveStep[] {
         title: "Bạn đã sẵn sàng",
         description: desc(
           "Thử: tìm môn → lọc GV → bấm card phân công → mở «Trùng lịch» nếu có cảnh báo.",
-          "Chúc bạn dùng VLSI Timetable hiệu quả."
+          "Chúc bạn dùng Schedule Master hiệu quả."
         ),
         align: "center",
       },
@@ -739,6 +739,19 @@ export function OnboardingTour() {
   const pathname = usePathname()
   const presenceReady = usePresenceReady()
   const startedPagesRef = React.useRef<Set<TourPage>>(new Set())
+
+  React.useEffect(() => {
+    // Cleanup driver on unmount
+    return () => {
+      try {
+        activeDriver?.destroy()
+      } catch {
+        // ignore
+      }
+      activeDriver = null
+      activeTourPage = null
+    }
+  }, [])
 
   React.useEffect(() => {
     // Chờ dialog tên xong — không chồng driver.js lên form nhập tên

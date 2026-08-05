@@ -17,6 +17,8 @@ import { FilterSelect } from "@/components/filters/filter-select"
 import { SearchField } from "@/components/filters/search-field"
 import { PageBreadcrumb } from "@/components/layout/page-breadcrumb"
 import { PageMenubar } from "@/components/layout/page-menubar"
+import { CouncilEditDialog } from "@/components/councils/council-edit-dialog"
+import { CouncilTopicDialog } from "@/components/councils/council-topic-dialog"
 import { UploadCouncilButton } from "@/components/import/upload-council-button"
 import { pagePad } from "@/components/timetable/layout"
 import { Badge } from "@/components/ui/badge"
@@ -39,6 +41,7 @@ import { normalizeVi } from "@/lib/vi-text"
 import { cn } from "@/lib/utils"
 import {
   COUNCIL_KIND_LABEL,
+  COUNCIL_KIND_COLOR,
   COUNCIL_KINDS,
   type Council,
   type CouncilKind,
@@ -81,33 +84,31 @@ function CouncilCard({
             <span>· {council.startTime}</span>
           </p>
         </div>
-        {conflictCount > 0 ? (
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <span className="inline-flex h-5 shrink-0 items-center gap-1 rounded-4xl bg-destructive/10 px-2 font-mono text-xs text-destructive tabular-nums" />
-              }
-            >
-              <AlertTriangle className="size-3" />
-              {conflictCount}
-            </TooltipTrigger>
-            <TooltipContent className="max-w-sm whitespace-pre-line">
-              {conflictHint}
-            </TooltipContent>
-          </Tooltip>
-        ) : null}
+        <div className="flex shrink-0 items-center gap-1">
+          <CouncilEditDialog council={council} />
+          {conflictCount > 0 ? (
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <span className="inline-flex h-5 shrink-0 items-center gap-1 rounded-4xl bg-destructive/10 px-2 font-mono text-xs text-destructive tabular-nums" />
+                }
+              >
+                <AlertTriangle className="size-3" />
+                {conflictCount}
+              </TooltipTrigger>
+              <TooltipContent className="max-w-sm whitespace-pre-line">
+                {conflictHint}
+              </TooltipContent>
+            </Tooltip>
+          ) : null}
+        </div>
       </div>
 
       <div className="flex flex-wrap items-center gap-1.5">
-        <Badge variant="outline" className="text-[11px]">
+        <Badge variant="outline" className={`text-[11px] ${COUNCIL_KIND_COLOR[council.kind]}`}>
           {COUNCIL_KIND_LABEL[council.kind]}
         </Badge>
-        <Badge
-          variant="secondary"
-          className="font-mono text-[11px] tabular-nums"
-        >
-          {council.topics.length} đề tài
-        </Badge>
+        <CouncilTopicDialog council={council} />
         {council.major ? (
           <span className="truncate text-[11px] text-muted-foreground">
             {council.major}
@@ -419,12 +420,12 @@ export function CouncilsView() {
                               {session}
                             </p>
                             <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-                              {inSession.map((c) => {
+                              {inSession.map((c, i) => {
                                 const cs =
                                   conflictIndex.byCouncilId.get(c.id) ?? []
                                 return (
                                   <CouncilCard
-                                    key={c.id}
+                                    key={`${c.id}-${i}`}
                                     council={c}
                                     conflictCount={cs.length}
                                     conflictHint={cs

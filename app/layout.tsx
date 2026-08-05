@@ -31,13 +31,14 @@ export const metadata: Metadata = {
   keywords: [
     "thời khóa biểu",
     "timetable",
+    "schedule master",
     "VLSI",
     "Kỹ thuật Máy tính",
     "môn học",
     "giảng viên",
     "lịch học",
   ],
-  authors: [{ name: "Tổ VLSI — Kỹ thuật Máy tính" }],
+  authors: [{ name: "Tổ Kỹ thuật Máy tính" }],
   openGraph: {
     type: "website",
     locale: "vi_VN",

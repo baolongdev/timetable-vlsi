@@ -110,8 +110,6 @@ export const departmentStore = {
       assignments: kept,
     }
     store.write(byName([...current.filter((d) => d.id !== id), dept]))
-    // Đẩy ngay khoa vừa import, không chờ debounce của cả danh sách
-    void pushOneDepartment(dept)
 
     if (!opts?.silent) {
       appToast.success(

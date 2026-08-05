@@ -26,8 +26,8 @@ function isLecturer(v: unknown): v is Lecturer {
 }
 
 /** GET — danh sách giảng viên */
-export async function GET() {
-  const denied = guardRead()
+export async function GET(request: NextRequest) {
+  const denied = guardRead(request)
   if (denied) return denied
   try {
     const lecturers = await loadAllLecturers()
@@ -63,10 +63,12 @@ export async function PUT(request: NextRequest) {
     const ids = new Set(list.map((l) => l.id))
 
     if (ids.size === 0) {
-      await col.deleteMany({})
-    } else {
-      await col.deleteMany({ _id: { $nin: [...ids] } })
+      return NextResponse.json(
+        { error: "empty_list_not_allowed" },
+        { status: 400 }
+      )
     }
+    await col.deleteMany({ _id: { $nin: [...ids] } })
 
     if (list.length > 0) {
       await col.bulkWrite(

@@ -1,0 +1,33 @@
+.shiny-text {
+  display: inline-block;
+}
+
+@keyframes shiny-left {
+  0% {
+    background-position: 200% center;
+  }
+  100% {
+    background-position: -200% center;
+  }
+}
+
+@keyframes shiny-right {
+  0% {
+    background-position: -200% center;
+  }
+  100% {
+    background-position: 200% center;
+  }
+}
+
+@keyframes shiny-yoyo {
+  0% {
+    background-position: 200% center;
+  }
+  50% {
+    background-position: -200% center;
+  }
+  100% {
+    background-position: 200% center;
+  }
+}

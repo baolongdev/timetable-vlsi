@@ -60,6 +60,9 @@ export function hasMongo(): boolean {
   return Boolean(process.env.MONGODB_URI?.trim())
 }
 
+const CONNECT_MAX_RETRIES = 3
+const CONNECT_RETRY_DELAY_MS = 500
+
 export async function getMongoClient(): Promise<MongoClient> {
   const uri = process.env.MONGODB_URI?.trim()
   if (!uri) throw new Error("MONGODB_URI is not set")
@@ -72,10 +75,26 @@ export async function getMongoClient(): Promise<MongoClient> {
       maxPoolSize: 5,
       serverSelectionTimeoutMS: 8_000,
     })
-    g.__vlsiMongoPromise = client.connect().then((c) => {
-      g.__vlsiMongoClient = c
-      return c
-    })
+    g.__vlsiMongoPromise = (async () => {
+      let lastErr: unknown
+      for (let attempt = 1; attempt <= CONNECT_MAX_RETRIES; attempt++) {
+        try {
+          const connected = await client.connect()
+          g.__vlsiMongoClient = connected
+          return connected
+        } catch (err) {
+          lastErr = err
+          if (attempt < CONNECT_MAX_RETRIES) {
+            await new Promise((r) =>
+              setTimeout(r, CONNECT_RETRY_DELAY_MS * attempt)
+            )
+          }
+        }
+      }
+      // All retries failed — clear promise so next call retries again
+      g.__vlsiMongoPromise = undefined
+      throw lastErr
+    })()
   }
   return g.__vlsiMongoPromise
 }
@@ -88,17 +107,71 @@ export async function getMongoDb(): Promise<Db> {
 
 export async function departmentsCol(): Promise<Collection<DepartmentDoc>> {
   const db = await getMongoDb()
-  return db.collection<DepartmentDoc>("departments")
+  const col = db.collection<DepartmentDoc>("departments")
+  await ensureCoreIndexes(col, "departments", [
+    { key: { name: 1 }, options: { name: "dept_name_1" } },
+    { key: { updatedAt: -1 }, options: { name: "dept_updatedAt_-1" } },
+  ])
+  return col
 }
 
 export async function lecturersCol(): Promise<Collection<LecturerDoc>> {
   const db = await getMongoDb()
-  return db.collection<LecturerDoc>("lecturers")
+  const col = db.collection<LecturerDoc>("lecturers")
+  await ensureCoreIndexes(col, "lecturers", [
+    { key: { staffId: 1 }, options: { name: "lecturer_staffId_1", sparse: true } },
+    { key: { name: 1 }, options: { name: "lecturer_name_1" } },
+    { key: { updatedAt: -1 }, options: { name: "lecturer_updatedAt_-1" } },
+  ])
+  return col
 }
 
 export async function syncMetaCol(): Promise<Collection<SyncMetaDoc>> {
   const db = await getMongoDb()
   return db.collection<SyncMetaDoc>("sync_meta")
+}
+
+/**
+ * Core collection indexes — chạy 1 lần per process, fail silently.
+ * Dùng `createIndex` thay vì `createIndexes` để idempotent.
+ */
+type IndexSpec = {
+  key: Record<string, 1 | -1>
+  options?: { name?: string; sparse?: boolean; unique?: boolean }
+}
+
+const coreIndexPromises = new Map<string, Promise<void>>()
+
+type CoreCollection = {
+  createIndex(
+    indexSpec: Record<string, 1 | -1>,
+    options?: Record<string, unknown>
+  ): Promise<string>
+}
+
+async function ensureCoreIndexes(
+  col: CoreCollection,
+  collectionName: string,
+  indexes: IndexSpec[]
+): Promise<void> {
+  const key = `core-indexes-${collectionName}`
+  if (coreIndexPromises.has(key)) return coreIndexPromises.get(key)!
+
+  const p = (async () => {
+    try {
+      for (const idx of indexes) {
+        await col.createIndex(idx.key, {
+          ...idx.options,
+          background: true,
+        })
+      }
+    } catch (e) {
+      console.error(`[mongo] ensureCoreIndexes(${collectionName})`, e)
+    }
+  })()
+
+  coreIndexPromises.set(key, p)
+  return p
 }
 
 /**
@@ -157,7 +230,11 @@ export async function getMeta(): Promise<SyncMetaDoc | null> {
 
 export async function councilsCol(): Promise<Collection<CouncilBatchDoc>> {
   const db = await getMongoDb()
-  return db.collection<CouncilBatchDoc>("councils")
+  const col = db.collection<CouncilBatchDoc>("councils")
+  await ensureCoreIndexes(col, "councils", [
+    { key: { uploadedAt: -1 }, options: { name: "council_uploadedAt_-1" } },
+  ])
+  return col
 }
 
 export async function loadAllCouncilBatches(): Promise<CouncilBatch[]> {
@@ -288,6 +365,7 @@ export function invalidateQueryCache() {
   try {
     revalidateTag("departments", "seconds")
     revalidateTag("lecturers", "seconds")
+    revalidateTag("councils", "seconds")
   } catch {
     // revalidateTag chỉ chạy được trong Server Action / Route Handler
   }

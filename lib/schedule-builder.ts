@@ -53,7 +53,7 @@ export function buildDeptSchedules(dept: Department): Schedule[] {
        * là lúc IMPORT: parser từ chối và BÁO CÁO dòng sai thay vì để nó lọt
        * vào rồi biến mất khỏi lưới nhưng vẫn tham gia dò trùng lịch.
        */
-      day: excelDayToGridDay(s.day) ?? s.day - 1,
+      day: excelDayToGridDay(s.day) ?? (s.day >= 2 && s.day <= 8 ? s.day - 1 : 1),
       startPeriod: s.startPeriod,
       endPeriod: s.endPeriod,
       className: s.group,

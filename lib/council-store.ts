@@ -1,6 +1,7 @@
 "use client"
 
 import { appToast } from "@/lib/app-toast"
+import { councilId } from "@/lib/parse-council-xlsx"
 import { pushCouncils } from "@/lib/sync-client"
 import { createSyncStore } from "@/lib/sync/create-sync-store"
 import { slugifyVi } from "@/lib/vi-text"
@@ -118,6 +119,42 @@ export const councilStore = {
       store.read().map((b) => (b.id === id ? { ...b, name: trimmed } : b))
     )
     if (!opts?.silent) appToast.success("Đã đổi tên đợt bảo vệ", trimmed)
+  },
+
+  /** Cập nhật thông tin một hội đồng (cơ sở, phòng, ngày, giờ bắt đầu) */
+  updateCouncil(
+    councilId_: string,
+    patch: Partial<Pick<Council, "campus" | "room" | "date" | "startTime">>,
+    opts?: { silent?: boolean }
+  ) {
+    const batches = store.read()
+    let found = false
+    const next = batches.map((b) => {
+      const idx = b.councils.findIndex((c) => c.id === councilId_)
+      if (idx === -1) return b
+      found = true
+      const old = b.councils[idx]
+      const updated: Council = { ...old, ...patch }
+      // Regenerate ID if key fields changed
+      if (
+        patch.date !== undefined ||
+        patch.startTime !== undefined ||
+        patch.room !== undefined
+      ) {
+        updated.id = councilId(
+          updated.name,
+          updated.date,
+          updated.startTime,
+          updated.room
+        )
+      }
+      const councils = [...b.councils]
+      councils[idx] = updated
+      return { ...b, councils }
+    })
+    if (!found) return
+    store.write(next)
+    if (!opts?.silent) appToast.success("Đã cập nhật hội đồng")
   },
 }
 

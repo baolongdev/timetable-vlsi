@@ -55,6 +55,12 @@ export const COUNCIL_KIND_LABEL: Record<CouncilKind, string> = {
   ĐAMH: "Đồ án môn học",
 }
 
+export const COUNCIL_KIND_COLOR: Record<CouncilKind, string> = {
+  ĐATN: "border-violet-500/40 bg-violet-500/10 text-violet-700 dark:text-violet-400",
+  ĐACN: "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400",
+  ĐAMH: "border-sky-500/40 bg-sky-500/10 text-sky-700 dark:text-sky-400",
+}
+
 /**
  * Một cán bộ trong file lịch, đọc từ chuỗi dạng `"004318 - TS. Nguyễn Quốc Minh"`.
  * `staffId` chính là MSCB — trùng khoá với `Lecturer.staffId`, nên nối được

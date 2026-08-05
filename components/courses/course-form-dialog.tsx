@@ -39,7 +39,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { initialLecturers } from "@/data/lecturers"
+import { useLecturers } from "@/lib/lecturer-store"
 import { LECTURER_ROLES } from "@/types/lecturer"
 import type { Course } from "@/types/course"
 
@@ -51,10 +51,17 @@ type CourseFormDialogProps = {
 }
 
 /** Lecturers grouped by role, in LECTURER_ROLES order (empty roles omitted) */
-const lecturerGroups = LECTURER_ROLES.map((role) => ({
-  value: role,
-  items: initialLecturers.filter((l) => l.role === role).map((l) => l.name),
-})).filter((group) => group.items.length > 0)
+function useLecturerGroups() {
+  const { lecturers } = useLecturers()
+  return React.useMemo(
+    () =>
+      LECTURER_ROLES.map((role) => ({
+        value: role,
+        items: lecturers.filter((l) => l.role === role).map((l) => l.name),
+      })).filter((group) => group.items.length > 0),
+    [lecturers]
+  )
+}
 
 const LEAD_PLACEHOLDER = "Chọn giảng viên phụ trách…"
 const LEAD_EMPTY = "all"
@@ -69,12 +76,14 @@ function LecturerSingleSelect({
   value: string | null
   onValueChange: (value: string | null) => void
 }) {
+  const { lecturers } = useLecturers()
+  const lecturerGroups = useLecturerGroups()
   const items = React.useMemo(
     () => ({
       [LEAD_EMPTY]: LEAD_PLACEHOLDER,
-      ...Object.fromEntries(initialLecturers.map((l) => [l.name, l.name])),
+      ...Object.fromEntries(lecturers.map((l) => [l.name, l.name])),
     }),
-    []
+    [lecturers]
   )
 
   const selectValue =
@@ -127,6 +136,7 @@ function LecturerMultiSelect({
   onValueChange: (value: string[]) => void
   placeholder: string
 }) {
+  const lecturerGroups = useLecturerGroups()
   const anchor = useComboboxAnchor()
 
   return (

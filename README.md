@@ -1,6 +1,6 @@
-# VLSI Timetable
+# Schedule Master
 
-Thời khóa biểu học kỳ Tổ VLSI — Kỹ thuật Máy tính. Minimal black & white, built with **Next.js**, **TypeScript**, **Tailwind CSS**, and **shadcn/ui**.
+Thời khóa biểu học kỳ Tổ Kỹ thuật Máy tính. Minimal black & white, built with **Next.js**, **TypeScript**, **Tailwind CSS**, and **shadcn/ui**.
 
 ## Stack
 

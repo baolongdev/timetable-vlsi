@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic"
  * `?since=ms` → 304 nếu không có gì đổi kể từ mốc đó.
  */
 export async function GET(request: NextRequest) {
-  const denied = guardRead()
+  const denied = guardRead(request)
   if (denied) return denied
 
   try {
