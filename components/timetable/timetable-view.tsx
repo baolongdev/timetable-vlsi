@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import dynamic from "next/dynamic"
-import { useParams } from "next/navigation"
+import { useParams, useRouter } from "next/navigation"
 import {
   FileSpreadsheet,
   AlertTriangle,
@@ -91,6 +91,7 @@ export function TimetableView() {
   }, [])
 
   const { departments, hydrated } = useDepartments()
+  const router = useRouter()
   const params = useParams<{ dept?: string }>()
   const deptParam = params.dept ?? null
 
@@ -98,9 +99,21 @@ export function TimetableView() {
   // Mọi mutate của store đều tạo mảng `departments` mới nên chỉ cần phụ
   // thuộc vào nó — `version` là dependency thừa.
   const dept = React.useMemo(
-    () => departments.find((d) => d.id === deptParam) ?? departments[0] ?? null,
+    () =>
+      departments.find(
+        (d) => d.id === deptParam || d.routeAliases?.includes(deptParam ?? "")
+      ) ??
+      departments[0] ??
+      null,
     [departments, deptParam]
   )
+
+  React.useEffect(() => {
+    if (!hydrated || !deptParam || !dept || dept.id === deptParam) return
+    if (dept.routeAliases?.includes(deptParam)) {
+      router.replace(`/timetable/${dept.id}`)
+    }
+  }, [dept, deptParam, hydrated, router])
 
   const baseSchedules = React.useMemo<Schedule[]>(
     () => (dept ? buildDeptSchedules(dept) : []),

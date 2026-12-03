@@ -18,6 +18,7 @@ import type { Lecturer } from "@/types/lecturer"
 export type DepartmentDoc = {
   _id: string
   id: string
+  routeAliases?: string[]
   name: string
   fileName: string
   uploadedAt: number
@@ -120,6 +121,7 @@ export function departmentToDoc(
   return {
     _id: dept.id,
     id: dept.id,
+    routeAliases: dept.routeAliases ?? [],
     name: dept.name,
     fileName: dept.fileName,
     uploadedAt: dept.uploadedAt,
@@ -132,6 +134,7 @@ export function departmentToDoc(
 export function docToDepartment(doc: DepartmentDoc): Exact<Department> {
   return {
     id: doc.id,
+    routeAliases: doc.routeAliases ?? [],
     name: doc.name,
     fileName: doc.fileName,
     uploadedAt: doc.uploadedAt,

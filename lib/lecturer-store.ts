@@ -67,6 +67,37 @@ export const lecturerStore = {
     store.write(lecturers)
   },
 
+  /** Giữ liên kết giảng viên khi slug của khoa đổi theo tên sheet */
+  renameDepartmentId(oldId: string, newId: string) {
+    if (!oldId || !newId || oldId === newId) return 0
+    const current = store.read()
+    let changed = 0
+    const next = current.map((lecturer) => {
+      const departmentId =
+        lecturer.departmentId === oldId ? newId : lecturer.departmentId
+      const guestDepartmentIds = [
+        ...new Set(
+          (lecturer.guestDepartmentIds ?? []).map((id) =>
+            id === oldId ? newId : id
+          )
+        ),
+      ]
+      if (
+        departmentId === lecturer.departmentId &&
+        guestDepartmentIds.every(
+          (id, index) => id === lecturer.guestDepartmentIds[index]
+        ) &&
+        guestDepartmentIds.length === lecturer.guestDepartmentIds.length
+      ) {
+        return lecturer
+      }
+      changed += 1
+      return { ...lecturer, departmentId, guestDepartmentIds }
+    })
+    if (changed > 0) store.write(next)
+    return changed
+  },
+
   upsert(data: Omit<Lecturer, "id"> & { id?: string }) {
     const current = store.read()
     const fields = {

@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { Pencil } from "lucide-react"
+import { useRouter } from "next/navigation"
 
 import { DeptPolicyDialog } from "@/components/dept-policy-dialog"
 import { Button } from "@/components/ui/button"
@@ -16,12 +17,15 @@ import {
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { departmentStore, type Department } from "@/lib/department-store"
+import { lecturerStore } from "@/lib/lecturer-store"
+import { slugifyVi } from "@/lib/vi-text"
 
 export function DepartmentRenameButton({
   department,
 }: {
   department: Pick<Department, "id" | "name">
 }) {
+  const router = useRouter()
   const [editOpen, setEditOpen] = React.useState(false)
   const [policyOpen, setPolicyOpen] = React.useState(false)
   const [name, setName] = React.useState(department.name)
@@ -41,7 +45,19 @@ export function DepartmentRenameButton({
       setError("Vui lòng nhập tên sheet.")
       return
     }
-    if (trimmed === department.name) {
+    const nextId = slugifyVi(trimmed, "khoa")
+    const duplicate = departmentStore
+      .getSnapshot()
+      .items.find(
+        (item) =>
+          item.id !== department.id &&
+          (item.id === nextId || item.routeAliases?.includes(nextId))
+      )
+    if (duplicate) {
+      setError(`Tên này đã được dùng bởi sheet «${duplicate.name}».`)
+      return
+    }
+    if (trimmed === department.name && nextId === department.id) {
       setEditOpen(false)
       return
     }
@@ -57,7 +73,11 @@ export function DepartmentRenameButton({
         variant="ghost"
         size="icon-sm"
         aria-label={`Đổi tên ${department.name}`}
-        title="Đổi tên sheet"
+        title={
+          slugifyVi(department.name, "khoa") === department.id
+            ? "Đổi tên sheet"
+            : "Cập nhật tên và URL sheet"
+        }
         onClick={openEditor}
       >
         <Pencil />
@@ -72,8 +92,8 @@ export function DepartmentRenameButton({
                   Đổi tên sheet
                 </DialogTitle>
                 <DialogDescription>
-                  Tên mới sẽ hiển thị trên thời khóa biểu. Đường dẫn hiện tại
-                  được giữ nguyên.
+                  Đường dẫn sẽ tự đổi theo slug tên mới. Ví dụ: BK 262 thành
+                  bk-262.
                 </DialogDescription>
               </DialogHeader>
 
@@ -121,10 +141,15 @@ export function DepartmentRenameButton({
         open={policyOpen}
         onOpenChange={setPolicyOpen}
         title="Xác nhận đổi tên sheet"
-        description={`Đổi «${department.name}» thành «${pendingName}»? Thao tác này sẽ cập nhật dữ liệu dùng chung.`}
+        description={`Đổi «${department.name}» thành «${pendingName}» và cập nhật đường dẫn theo tên mới? Dữ liệu dùng chung và liên kết giảng viên sẽ được giữ.`}
         confirmLabel="Xác nhận đổi tên"
         onVerified={() => {
-          departmentStore.renameDepartment(department.id, pendingName)
+          const oldId = department.id
+          const nextId = departmentStore.renameDepartment(oldId, pendingName)
+          if (nextId) {
+            lecturerStore.renameDepartmentId(oldId, nextId)
+            router.replace(`/timetable/${nextId}`)
+          }
           setPendingName("")
         }}
       />

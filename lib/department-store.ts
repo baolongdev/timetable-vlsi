@@ -30,6 +30,8 @@ function fingerprintDepartments(list: Department[]): string {
     return JSON.stringify(
       list.map((d) => ({
         id: d.id,
+        name: d.name,
+        routeAliases: d.routeAliases,
         uploadedAt: d.uploadedAt,
         n: d.sections.length,
         a: d.assignments,
@@ -55,6 +57,7 @@ function normalizeDepartments(list: Department[]): Department[] {
     uploadedAt: d.uploadedAt ?? 0,
     sections: d.sections ?? [],
     assignments: d.assignments ?? {},
+    routeAliases: d.routeAliases ?? [],
   }))
 }
 
@@ -89,8 +92,11 @@ export const departmentStore = {
     opts?: { silent?: boolean }
   ) {
     const current = store.read()
-    const id = slugify(sheetName)
-    const existing = current.find((d) => d.id === id)
+    const importedId = slugify(sheetName)
+    const existing = current.find(
+      (d) => d.id === importedId || d.routeAliases?.includes(importedId)
+    )
+    const id = existing?.id ?? importedId
 
     // Giữ lại phân công của những nhóm vẫn còn trong file mới
     const keys = new Set(sections.map(sectionKey))
@@ -103,7 +109,9 @@ export const departmentStore = {
 
     const dept: Department = {
       id,
-      name: sheetName,
+      name:
+        existing && existing.id !== importedId ? existing.name : sheetName,
+      routeAliases: existing?.routeAliases ?? [],
       fileName,
       uploadedAt: Date.now(),
       sections,
@@ -135,20 +143,43 @@ export const departmentStore = {
     id: string,
     newName: string,
     opts?: { silent?: boolean }
-  ) {
+  ): string | null {
     const trimmed = newName.trim()
-    if (!trimmed) return
+    if (!trimmed) return null
 
     const current = store.read()
     const existing = current.find((d) => d.id === id)
-    if (!existing || existing.name === trimmed) return
+    if (!existing) return null
 
-    const updated = { ...existing, name: trimmed }
+    const nextId = slugify(trimmed)
+    const duplicate = current.find(
+      (d) =>
+        d.id !== id &&
+        (d.id === nextId || d.routeAliases?.includes(nextId))
+    )
+    if (duplicate) {
+      appToast.error("URL đã được sử dụng", `Sheet «${duplicate.name}» đang dùng /timetable/${nextId}`)
+      return null
+    }
+    if (existing.name === trimmed && existing.id === nextId) return nextId
+
+    const updated = {
+      ...existing,
+      id: nextId,
+      name: trimmed,
+      routeAliases: [...new Set([...(existing.routeAliases ?? []), id])].filter(
+        (alias) => alias !== nextId
+      ),
+    }
     store.write(current.map((d) => (d.id === id ? updated : d)))
     void pushOneDepartment(updated)
     if (!opts?.silent) {
-      appToast.success("Đã đổi tên sheet", `${existing.name} → ${trimmed}`)
+      appToast.success(
+        "Đã đổi tên sheet",
+        `${existing.name} → ${trimmed} · /timetable/${nextId}`
+      )
     }
+    return nextId
   },
 
   /** Đổi tên môn học (theo MSMH) — cập nhật mọi nhóm lớp của mã đó */
