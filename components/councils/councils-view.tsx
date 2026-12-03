@@ -297,8 +297,7 @@ export function CouncilsView() {
             <p className="text-sm">Chưa có lịch hội đồng nào.</p>
             <p className="max-w-md text-center text-xs">
               Nhập file Excel «Lịch HĐ ĐATN-ĐACN-ĐAMH». App đọc cột theo tên
-              header nên thứ tự cột trong file không quan trọng. Cần mật khẩu
-              quản trị khi nhập.
+              header nên thứ tự cột trong file không quan trọng.
             </p>
             <UploadCouncilButton className="rounded-xl border border-border/80" />
           </div>

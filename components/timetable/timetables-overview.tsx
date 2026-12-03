@@ -126,7 +126,7 @@ export function TimetablesOverview() {
             <p className="text-sm">Chưa có khoa nào.</p>
             <p className="max-w-sm text-center text-xs text-muted-foreground">
               Upload file Excel phân công giảng dạy (.xlsx) — mỗi sheet sẽ thành
-              một khoa riêng. Cần mật khẩu quản trị khi import.
+              một khoa riêng.
             </p>
             <UploadAssignmentButton className="rounded-xl border border-border/80" />
           </div>

@@ -15,7 +15,7 @@ Thời khóa biểu học kỳ Tổ Kỹ thuật Máy tính. Minimal black & whi
 
 ```bash
 npm install
-cp .env.example .env    # điền MONGODB_URI + DEPT_POLICY_PASSWORD
+cp .env.example .env    # điền MONGODB_URI
 npm run dev
 ```
 
@@ -28,23 +28,13 @@ app vẫn chạy được ở chế độ cục bộ (`localStorage`), chỉ kh�
 | ---------------------- | -------- | ------------------------------------------- |
 | `MONGODB_URI`          | để sync  | Chuỗi kết nối Atlas. Thiếu → chạy cục bộ    |
 | `MONGODB_DB`           | không    | Tên database (mặc định `timetable-vlsi`)    |
-| `DEPT_POLICY_PASSWORD` | để ghi   | Mật khẩu quản trị cho **mọi** thao tác ghi  |
 | `PRESENCE_IP_SALT`     | không    | Salt hash IP cho presence                   |
 | `NEXT_PUBLIC_SITE_URL` | không    | URL production, dùng cho metadata / sitemap |
 
-## Phân quyền ghi
+## Ghi dữ liệu
 
-Mọi endpoint thay đổi dữ liệu (`PUT/POST /api/data/departments`,
-`DELETE /api/data/departments/[id]`, `PATCH .../assign`,
-`PUT /api/data/lecturers`) đều yêu cầu header `x-policy-password` khớp
-`DEPT_POLICY_PASSWORD`.
-
-- **Fail closed**: chưa set biến môi trường → server từ chối mọi request ghi.
-  Không có mật khẩu mặc định.
-- Client không hỏi mật khẩu trước. Khi người dùng thực sự sửa dữ liệu và
-  server trả 401, một dialog mở khóa hiện lên, mật khẩu được nhớ trong
-  `sessionStorage` và request được thử lại. Mỗi phiên chỉ hỏi một lần.
-- `/api/data/policy` giới hạn 8 lần thử / 5 phút / IP.
+API ghi dữ liệu dùng chung không yêu cầu mật khẩu. Mọi khách truy cập website
+có thể nhập, sửa hoặc xóa dữ liệu; request ghi vẫn bị giới hạn tần suất theo IP.
 
 ## Đồng bộ MongoDB
 
@@ -59,7 +49,7 @@ Mọi endpoint thay đổi dữ liệu (`PUT/POST /api/data/departments`,
 - Tab ẩn thì dừng poll và dừng heartbeat presence.
 
 **Vercel:** Project Settings → Environment Variables → `MONGODB_URI`,
-`MONGODB_DB`, `DEPT_POLICY_PASSWORD`.
+`MONGODB_DB`.
 
 ## Structure
 
@@ -79,7 +69,7 @@ lib/mongo-mappers.ts       # domain <-> document, hàm thuần nên test đượ
 types/                     # Models (+ exact.ts: tiện ích Exact<T>)
 ```
 
-Quy ước: module chỉ chạy phía server (`mongo`, `dept-policy`, `api-guard`,
+Quy ước: module chỉ chạy phía server (`mongo`, `api-guard`,
 `rate-limit`) đều `import "server-only"` — lỡ import từ client component sẽ
 lỗi ngay lúc build thay vì rò biến môi trường vào bundle.
 
@@ -151,5 +141,5 @@ push và pull request.
 ## Deploy (Vercel)
 
 1. Push to GitHub, import repo on Vercel
-2. Thêm `MONGODB_URI`, `DEPT_POLICY_PASSWORD` (và tùy chọn `MONGODB_DB`)
+2. Thêm `MONGODB_URI` (và tùy chọn `MONGODB_DB`)
 3. Set `NEXT_PUBLIC_SITE_URL` to the production URL

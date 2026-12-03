@@ -9,7 +9,6 @@ import {
   TriangleAlert,
 } from "lucide-react"
 
-import { DeptPolicyDialog } from "@/components/dept-policy-dialog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -145,7 +144,7 @@ function SheetRow({
  * Upload file Excel phân công (.xlsx). Mỗi sheet đọc được = một khoa/tổ —
  * dialog cho tick chọn những sheet cần đưa vào hệ thống, kèm số dòng bị bỏ
  * và lý do với sheet không đọc được.
- * Thêm khoa yêu cầu mật khẩu quản trị (`DEPT_POLICY_PASSWORD`).
+ * Thêm hoặc cập nhật khoa từ các sheet đã chọn.
  */
 export function UploadAssignmentButton({
   onImported,
@@ -159,8 +158,6 @@ export function UploadAssignmentButton({
   const [fileName, setFileName] = React.useState("")
   const [parsed, setParsed] = React.useState<ParsedWorkbook | null>(null)
   const [chosen, setChosen] = React.useState<Set<string>>(new Set())
-
-  const [policyOpen, setPolicyOpen] = React.useState(false)
 
   const handleFile = async (file: File) => {
     setBusy(true)
@@ -229,10 +226,10 @@ export function UploadAssignmentButton({
     onImported?.(ids)
   }
 
-  /** Sau khi chọn sheet → yêu cầu mật khẩu rồi mới import */
+  /** Import các sheet đã chọn */
   const requestImport = () => {
     if (!parsed || chosen.size === 0) return
-    setPolicyOpen(true)
+    runImport()
   }
 
   const usableCount = parsed ? importableSheets(parsed).length : 0
@@ -282,8 +279,7 @@ export function UploadAssignmentButton({
                 {parsed && parsed.sheets.length > usableCount
                   ? ` (${parsed.sheets.length - usableCount} sheet bỏ qua)`
                   : ""}
-                . Mỗi sheet được lưu thành một khoa riêng. Bước tiếp theo cần
-                mật khẩu quản trị.
+                . Mỗi sheet được lưu thành một khoa riêng.
               </DialogDescription>
             </DialogHeader>
 
@@ -320,14 +316,6 @@ export function UploadAssignmentButton({
         </DialogContent>
       </Dialog>
 
-      <DeptPolicyDialog
-        open={policyOpen}
-        onOpenChange={setPolicyOpen}
-        title="Xác nhận thêm khoa"
-        description={`Nhập mật khẩu quản trị để import ${chosen.size} khoa/tổ vào hệ thống.`}
-        confirmLabel="Import"
-        onVerified={runImport}
-      />
     </>
   )
 }

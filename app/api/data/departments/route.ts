@@ -36,7 +36,7 @@ function hasInvalidAssignmentKeys(dept: Department): boolean {
 }
 
 /**
- * PUT — sync danh sách khoa (cần mật khẩu policy).
+ * PUT — sync danh sách khoa.
  * Xóa khoa vắng mặt khỏi server, vì client đã được xác thực.
  */
 export async function PUT(request: NextRequest) {
@@ -92,7 +92,7 @@ export async function PUT(request: NextRequest) {
   }
 }
 
-/** POST — upsert một khoa (cần mật khẩu policy) */
+/** POST — upsert một khoa */
 export async function POST(request: NextRequest) {
   const denied = guardWrite(request)
   if (denied) return denied

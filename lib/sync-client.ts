@@ -1,12 +1,8 @@
 /**
  * Client helpers gọi /api/data/* — không throw ra UI nếu Mongo tắt.
  *
- * Mọi request GHI đi qua `writeFetch`: tự đính mật khẩu quản trị đã nhớ
- * trong session, và nếu server trả 401 thì bật dialog mở khóa rồi thử lại
- * đúng một lần.
+ * Mọi request GHI đi qua `writeFetch` để giữ một điểm gọi thống nhất.
  */
-import { policyPasswordHeaders } from "@/lib/dept-policy-client"
-import { requestPolicyUnlock } from "@/lib/policy-gate"
 import type { CouncilBatch } from "@/types/council"
 import type { Department } from "@/types/department"
 import type { Assignment } from "@/types/import"
@@ -42,25 +38,13 @@ async function parseJson<T>(res: Response): Promise<T | null> {
 }
 
 /**
- * Fetch cho thao tác ghi: đính mật khẩu, và retry một lần sau khi người
- * dùng mở khóa thành công.
+ * Fetch cho thao tác ghi.
  */
 async function writeFetch(
   input: string,
   init: Omit<RequestInit, "headers"> & { headers?: Record<string, string> }
 ): Promise<Response> {
-  const send = () =>
-    fetch(input, {
-      ...init,
-      headers: { ...init.headers, ...policyPasswordHeaders() },
-    })
-
-  const res = await send()
-  if (res.status !== 401) return res
-
-  const unlocked = await requestPolicyUnlock()
-  if (!unlocked) return res
-  return send()
+  return fetch(input, init)
 }
 
 /** Trạng thái nhanh — configured + updatedAt */

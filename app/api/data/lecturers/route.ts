@@ -44,7 +44,7 @@ export async function GET(request: NextRequest) {
 }
 
 /**
- * PUT — replace toàn bộ danh sách (cần mật khẩu policy).
+ * PUT — replace toàn bộ danh sách.
  * Thao tác phá hủy: mọi giảng viên không có trong body sẽ bị xóa.
  */
 export async function PUT(request: NextRequest) {

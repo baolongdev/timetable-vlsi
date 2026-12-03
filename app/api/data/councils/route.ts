@@ -43,7 +43,7 @@ export async function GET(request: NextRequest) {
 }
 
 /**
- * PUT — thay toàn bộ danh sách đợt bảo vệ (cần mật khẩu quản trị).
+ * PUT — thay toàn bộ danh sách đợt bảo vệ.
  * Thao tác phá hủy: đợt nào không có trong body sẽ bị xóa.
  */
 export async function PUT(request: NextRequest) {

@@ -4,7 +4,6 @@ import * as React from "react"
 import { Pencil } from "lucide-react"
 import { useRouter } from "next/navigation"
 
-import { DeptPolicyDialog } from "@/components/dept-policy-dialog"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -27,9 +26,7 @@ export function DepartmentRenameButton({
 }) {
   const router = useRouter()
   const [editOpen, setEditOpen] = React.useState(false)
-  const [policyOpen, setPolicyOpen] = React.useState(false)
   const [name, setName] = React.useState(department.name)
-  const [pendingName, setPendingName] = React.useState("")
   const [error, setError] = React.useState<string | null>(null)
 
   const openEditor = () => {
@@ -61,9 +58,13 @@ export function DepartmentRenameButton({
       setEditOpen(false)
       return
     }
-    setPendingName(trimmed)
     setEditOpen(false)
-    setPolicyOpen(true)
+    const oldId = department.id
+    const renamedId = departmentStore.renameDepartment(oldId, trimmed)
+    if (renamedId) {
+      lecturerStore.renameDepartmentId(oldId, renamedId)
+      router.replace(`/timetable/${renamedId}`)
+    }
   }
 
   return (
@@ -137,22 +138,6 @@ export function DepartmentRenameButton({
         </DialogContent>
       </Dialog>
 
-      <DeptPolicyDialog
-        open={policyOpen}
-        onOpenChange={setPolicyOpen}
-        title="Xác nhận đổi tên sheet"
-        description={`Đổi «${department.name}» thành «${pendingName}» và cập nhật đường dẫn theo tên mới? Dữ liệu dùng chung và liên kết giảng viên sẽ được giữ.`}
-        confirmLabel="Xác nhận đổi tên"
-        onVerified={() => {
-          const oldId = department.id
-          const nextId = departmentStore.renameDepartment(oldId, pendingName)
-          if (nextId) {
-            lecturerStore.renameDepartmentId(oldId, nextId)
-            router.replace(`/timetable/${nextId}`)
-          }
-          setPendingName("")
-        }}
-      />
     </>
   )
 }

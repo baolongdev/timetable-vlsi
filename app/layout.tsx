@@ -3,7 +3,6 @@ import { Geist, Geist_Mono } from "next/font/google"
 
 import { HelpDialog } from "@/components/help-dialog"
 import { OnboardingTour } from "@/components/onboarding-tour"
-import { PolicyGateProvider } from "@/components/policy-gate-provider"
 import { PresenceProvider } from "@/components/presence-widget"
 import { ThemeProvider } from "@/components/theme-provider"
 import { Toaster } from "@/components/ui/sonner"
@@ -90,12 +89,10 @@ export default function RootLayout({
         <ThemeProvider>
           <TooltipProvider>
             <PresenceProvider>
-              <PolicyGateProvider>
-                {children}
-                <HelpDialog />
-                <OnboardingTour />
-                <Toaster />
-              </PolicyGateProvider>
+              {children}
+              <HelpDialog />
+              <OnboardingTour />
+              <Toaster />
             </PresenceProvider>
           </TooltipProvider>
         </ThemeProvider>

@@ -89,7 +89,7 @@ function DepartmentCard({
           >
             <Trash2 />
           </TooltipTrigger>
-          <TooltipContent>Xóa khoa (cần mật khẩu)</TooltipContent>
+          <TooltipContent>Xóa khoa</TooltipContent>
         </Tooltip>
       </div>
 
@@ -211,8 +211,7 @@ export function DepartmentsView() {
               </p>
               <p className="text-sm text-muted-foreground">
                 Upload file Excel phân công giảng dạy (.xlsx) — mỗi sheet (CNPM,
-                KTMT, KhoaQuanly…) sẽ thành một khoa riêng. Cần mật khẩu quản
-                trị khi import.
+                KTMT, KhoaQuanly…) sẽ thành một khoa riêng.
               </p>
             </div>
             <UploadAssignmentButton className="rounded-xl border border-border/80" />
@@ -236,7 +235,7 @@ export function DepartmentsView() {
           <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
             <ArrowRight className="size-3" />
             Upload lại file cùng sheet sẽ cập nhật khoa tương ứng, phân công đã
-            chọn được giữ nguyên. Thêm / xóa khoa cần mật khẩu quản trị.
+            chọn được giữ nguyên. Thêm / xóa khoa cập nhật dữ liệu dùng chung.
           </p>
         ) : null}
       </div>
@@ -249,12 +248,12 @@ export function DepartmentsView() {
         title="Xác nhận xóa khoa"
         description={
           deleteTarget
-            ? `Nhập mật khẩu quản trị để xóa khoa «${deleteTarget.name}» và toàn bộ nhóm lớp / phân công của khoa đó.`
-            : "Nhập mật khẩu quản trị để xóa khoa."
+            ? `Xóa khoa «${deleteTarget.name}» và toàn bộ nhóm lớp / phân công của khoa đó?`
+            : "Bạn có chắc muốn xóa khoa?"
         }
         confirmLabel="Xóa khoa"
         destructive
-        onVerified={() => {
+        onConfirmed={() => {
           if (deleteTarget) {
             departmentStore.removeDepartment(deleteTarget.id)
             setDeleteTarget(null)

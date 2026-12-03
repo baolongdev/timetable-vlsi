@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic"
 
 type Ctx = { params: Promise<{ id: string }> }
 
-/** DELETE /api/data/departments/[id] — cần mật khẩu policy */
+/** DELETE /api/data/departments/[id] */
 export async function DELETE(request: NextRequest, ctx: Ctx) {
   const denied = guardWrite(request)
   if (denied) return denied
