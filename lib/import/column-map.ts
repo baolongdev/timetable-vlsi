@@ -192,7 +192,14 @@ export type ColumnField =
  */
 export const COLUMN_ALIASES: Record<ColumnField, string[]> = {
   lead: ["Cán bộ phụ trách", "CB phụ trách", "CBPT"],
-  teacher: ["Cán bộ giảng dạy", "CB giảng dạy", "CBGD", "Giảng viên"],
+  teacher: [
+    "Cán bộ giảng dạy",
+    "Họ và tên CB",
+    "Họ tên CB",
+    "CB giảng dạy",
+    "CBGD",
+    "Giảng viên",
+  ],
   day: ["Thứ"],
   periodPattern: ["Tiết", "Tiết học"],
   code: ["MMH", "MSMH", "Mã môn học", "Mã MH"],
@@ -200,7 +207,7 @@ export const COLUMN_ALIASES: Record<ColumnField, string[]> = {
   group: ["Nhóm", "Nhóm lớp", "Nhóm-Tổ"],
   capacity: ["Sĩ số", "SL", "Số lượng"],
   room: ["Phòng", "Phòng học"],
-  weeksPattern: ["Tuần học", "Tuần"],
+  weeksPattern: ["Tuần học", "Lịch học (tuần)", "Tuần"],
   language: ["NN", "Ngôn ngữ"],
   department: ["Tổ chuyên môn", "Tổ", "Bộ môn"],
 }
