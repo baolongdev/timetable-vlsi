@@ -17,6 +17,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { useDepartments } from "@/lib/department-store"
 import { lecturerStore, useLecturers } from "@/lib/lecturer-store"
+import { slugifyVi } from "@/lib/vi-text"
 import { cn } from "@/lib/utils"
 
 export function LecturersOverview() {
@@ -108,7 +109,7 @@ export function LecturersOverview() {
             {stats.map((s) => (
               <Link
                 key={s.id}
-                href={`/lecturers/${s.id}`}
+                href={`/lecturers/${slugifyVi(s.name, "khoa")}`}
                 className="group flex flex-col gap-3 rounded-xl border border-border/70 p-5 transition-colors hover:bg-accent/50"
               >
                 <div className="flex items-center gap-3">

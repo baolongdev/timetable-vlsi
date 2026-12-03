@@ -30,6 +30,7 @@ import {
   type Department,
 } from "@/lib/department-store"
 import { cn } from "@/lib/utils"
+import { slugifyVi } from "@/lib/vi-text"
 
 function formatDate(ts: number): string {
   return new Date(ts).toLocaleString("vi-VN", {
@@ -120,7 +121,7 @@ function DepartmentCard({
           variant="outline"
           size="sm"
           className="flex-1 rounded-xl"
-          render={<Link href={`/timetable/${dept.id}`} />}
+          render={<Link href={`/timetable/${slugifyVi(dept.name, "khoa")}`} />}
           nativeButton={false}
         >
           <CalendarDays data-icon="inline-start" />
@@ -130,7 +131,7 @@ function DepartmentCard({
           variant="outline"
           size="sm"
           className="flex-1 rounded-xl"
-          render={<Link href={`/courses/${dept.id}`} />}
+          render={<Link href={`/courses/${slugifyVi(dept.name, "khoa")}`} />}
           nativeButton={false}
         >
           <BookOpen data-icon="inline-start" />

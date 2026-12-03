@@ -69,6 +69,7 @@ import {
 } from "@/lib/schedule-conflicts"
 import { useLecturers } from "@/lib/lecturer-store"
 import { cn } from "@/lib/utils"
+import { slugifyVi } from "@/lib/vi-text"
 import type { Course } from "@/types/course"
 import type { CourseSection } from "@/types/section"
 
@@ -86,7 +87,15 @@ export function CoursesView() {
 
   // Khoa đang xem: theo ?dept=, mặc định khoa đầu tiên
   const dept = React.useMemo(
-    () => departments.find((d) => d.id === deptParam) ?? departments[0] ?? null,
+    () =>
+      departments.find(
+        (d) =>
+          d.id === deptParam ||
+          d.routeAliases?.includes(deptParam ?? "") ||
+          slugifyVi(d.name, "khoa") === deptParam
+      ) ??
+      departments[0] ??
+      null,
     [departments, deptParam]
   )
 

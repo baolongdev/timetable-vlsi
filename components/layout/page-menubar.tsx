@@ -14,6 +14,7 @@ import {
 } from "lucide-react"
 
 import { HeaderUtilities } from "@/components/layout/header-utilities"
+import { slugifyVi } from "@/lib/vi-text"
 import {
   Menubar,
   MenubarContent,
@@ -65,7 +66,7 @@ function DeptLink({
   return (
     <MenubarItem
       className={cn("gap-2", active && "font-semibold")}
-      render={<Link href={`/${route}/${d.id}`} />}
+      render={<Link href={`/${route}/${slugifyVi(d.name, "khoa")}`} />}
     >
       {active ? "✓ " : null}
       {d.name}
@@ -105,7 +106,10 @@ export function PageMenubar({
                 <DeptLink
                   key={d.id}
                   d={d}
-                  active={d.id === currentDeptId}
+                  active={
+                    d.id === currentDeptId ||
+                    slugifyVi(d.name, "khoa") === currentDeptId
+                  }
                   route={route}
                 />
               ))}

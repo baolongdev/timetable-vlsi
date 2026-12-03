@@ -39,6 +39,7 @@ import { getLecturerColor } from "@/lib/lecturer-colors"
 import { lecturerStore, useLecturers } from "@/lib/lecturer-store"
 import { getInitials } from "@/lib/person-color"
 import { cn } from "@/lib/utils"
+import { slugifyVi } from "@/lib/vi-text"
 import {
   LECTURER_ROLES,
   type Lecturer,
@@ -65,7 +66,12 @@ export function LecturersView() {
     () =>
       isUnassigned || isGuestOnly
         ? null
-        : (departments.find((d) => d.id === deptParam) ??
+        : (departments.find(
+            (d) =>
+              d.id === deptParam ||
+              d.routeAliases?.includes(deptParam ?? "") ||
+              slugifyVi(d.name, "khoa") === deptParam
+          ) ??
           departments[0] ??
           null),
     [departments, deptParam, isUnassigned, isGuestOnly]

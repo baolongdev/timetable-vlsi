@@ -11,6 +11,7 @@ import { pagePad } from "@/components/timetable/layout"
 import { Badge } from "@/components/ui/badge"
 import { useDepartments, type Department } from "@/lib/department-store"
 import { cn } from "@/lib/utils"
+import { slugifyVi } from "@/lib/vi-text"
 
 function formatDate(ts: number): string {
   return new Date(ts).toLocaleString("vi-VN", {
@@ -34,7 +35,7 @@ function DeptCard({ dept }: { dept: Department }) {
 
   return (
     <Link
-      href={`/timetable/${dept.id}`}
+      href={`/timetable/${slugifyVi(dept.name, "khoa")}`}
       className="group flex flex-col gap-3 rounded-xl border border-border/70 p-5 transition-colors hover:bg-accent/50"
     >
       <div className="flex items-center gap-3">

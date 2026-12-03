@@ -66,6 +66,7 @@ import {
 } from "@/lib/schedule-builder"
 import { appToast } from "@/lib/app-toast"
 import { cn } from "@/lib/utils"
+import { slugifyVi } from "@/lib/vi-text"
 import type { Schedule, TimetableFilters } from "@/types/timetable"
 
 export function TimetableView() {
@@ -101,7 +102,10 @@ export function TimetableView() {
   const dept = React.useMemo(
     () =>
       departments.find(
-        (d) => d.id === deptParam || d.routeAliases?.includes(deptParam ?? "")
+        (d) =>
+          d.id === deptParam ||
+          d.routeAliases?.includes(deptParam ?? "") ||
+          slugifyVi(d.name, "khoa") === deptParam
       ) ??
       departments[0] ??
       null,
@@ -109,9 +113,10 @@ export function TimetableView() {
   )
 
   React.useEffect(() => {
-    if (!hydrated || !deptParam || !dept || dept.id === deptParam) return
-    if (dept.routeAliases?.includes(deptParam)) {
-      router.replace(`/timetable/${dept.id}`)
+    if (!hydrated || !deptParam || !dept) return
+    const canonicalRouteId = slugifyVi(dept.name, "khoa")
+    if (deptParam !== canonicalRouteId) {
+      router.replace(`/timetable/${canonicalRouteId}`)
     }
   }, [dept, deptParam, hydrated, router])
 

@@ -12,6 +12,7 @@ import { Badge } from "@/components/ui/badge"
 import { useDepartments, type Department } from "@/lib/department-store"
 import { useLecturers } from "@/lib/lecturer-store"
 import { cn } from "@/lib/utils"
+import { slugifyVi } from "@/lib/vi-text"
 
 function formatDate(ts: number): string {
   return new Date(ts).toLocaleString("vi-VN", {
@@ -41,7 +42,7 @@ function DeptCard({
 
   return (
     <Link
-      href={`/courses/${dept.id}`}
+      href={`/courses/${slugifyVi(dept.name, "khoa")}`}
       className="group flex flex-col gap-3 rounded-xl border border-border/70 p-5 transition-colors hover:bg-accent/50"
     >
       <div className="flex items-center gap-3">
