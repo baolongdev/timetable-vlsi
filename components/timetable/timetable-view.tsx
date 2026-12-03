@@ -73,6 +73,7 @@ export function TimetableView() {
   const [filters, setFilters] = React.useState<TimetableFilters>(
     defaultTimetableFilters
   )
+  const [hiddenCourses, setHiddenCourses] = React.useState<string[]>([])
   /** Chỉ giữ id — object schedule luôn được suy ra từ dữ liệu mới nhất */
   const [selectedId, setSelectedId] = React.useState<string | null>(null)
   const [dialogOpen, setDialogOpen] = React.useState(false)
@@ -113,6 +114,47 @@ export function TimetableView() {
   )
 
   React.useEffect(() => {
+    if (!dept) {
+      setHiddenCourses([])
+      return
+    }
+    try {
+      const saved = window.localStorage.getItem(
+        `timetable-hidden-courses:${dept.id}`
+      )
+      const parsed: unknown = saved ? JSON.parse(saved) : []
+      setHiddenCourses(
+        Array.isArray(parsed)
+          ? parsed.filter((value): value is string => typeof value === "string")
+          : []
+      )
+    } catch {
+      setHiddenCourses([])
+    }
+  }, [dept?.id])
+
+  const updateHiddenCourses = (next: string[]) => {
+    setHiddenCourses(next)
+    if (!dept) return
+    try {
+      window.localStorage.setItem(
+        `timetable-hidden-courses:${dept.id}`,
+        JSON.stringify(next)
+      )
+    } catch {
+      // Giữ trạng thái trong phiên nếu bộ nhớ trình duyệt không khả dụng.
+    }
+  }
+
+  const toggleCourseVisibility = (course: string) => {
+    updateHiddenCourses(
+      hiddenCourses.includes(course)
+        ? hiddenCourses.filter((item) => item !== course)
+        : [...hiddenCourses, course]
+    )
+  }
+
+  React.useEffect(() => {
     if (!hydrated || !deptParam || !dept) return
     const canonicalRouteId = slugifyVi(dept.name, "khoa")
     if (deptParam !== canonicalRouteId) {
@@ -126,8 +168,11 @@ export function TimetableView() {
   )
 
   const filtered = React.useMemo(
-    () => filterSchedules(baseSchedules, filters),
-    [baseSchedules, filters]
+    () =>
+      filterSchedules(baseSchedules, filters).filter(
+        (schedule) => !hiddenCourses.includes(schedule.courseName)
+      ),
+    [baseSchedules, filters, hiddenCourses]
   )
 
   /** Trùng lịch toàn khoa — recompute mỗi khi baseSchedules đổi */
@@ -332,6 +377,9 @@ export function TimetableView() {
           languages={languages}
           searchInputRef={searchInputRef}
           onFiltersChange={setFilters}
+          hiddenCourses={hiddenCourses}
+          onToggleCourseVisibility={toggleCourseVisibility}
+          onShowAllCourses={() => updateHiddenCourses([])}
           scrollState={scrollState}
           onScrollByViewport={handleScrollByViewport}
         />

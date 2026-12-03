@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { ChevronLeft, ChevronRight, Filter } from "lucide-react"
+import { ChevronLeft, ChevronRight, EyeOff, Filter } from "lucide-react"
 
 import { SearchField } from "@/components/filters/search-field"
 
@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuCheckboxItem,
   DropdownMenuGroup,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
@@ -60,6 +61,9 @@ type TimetableToolbarProps = {
   /** Nút cuộn ngang lưới TKB (desktop) */
   scrollState?: TimetableScrollState
   onScrollByViewport?: (direction: 1 | -1) => void
+  hiddenCourses: string[]
+  onToggleCourseVisibility: (course: string) => void
+  onShowAllCourses: () => void
 }
 
 export function TimetableToolbar({
@@ -72,6 +76,9 @@ export function TimetableToolbar({
   onFiltersChange,
   scrollState,
   onScrollByViewport,
+  hiddenCourses,
+  onToggleCourseVisibility,
+  onShowAllCourses,
 }: TimetableToolbarProps) {
   const activeFilterCount = [
     filters.lecturer !== "all" && filters.lecturer,
@@ -424,6 +431,60 @@ export function TimetableToolbar({
               Xóa lọc
             </Button>
           )}
+
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-10 rounded-xl border-border/80 shadow-none"
+                />
+              }
+            >
+              <EyeOff data-icon="inline-start" />
+              Ẩn môn học
+              {hiddenCourses.length > 0 ? (
+                <Badge variant="secondary" className="ml-1 tabular-nums">
+                  {hiddenCourses.length}
+                </Badge>
+              ) : null}
+            </DropdownMenuTrigger>
+            <DropdownMenuContent
+              align="end"
+              className="max-h-[min(70dvh,28rem)] w-[min(calc(100vw-2rem),24rem)] overflow-y-auto"
+            >
+              <DropdownMenuLabel>
+                Chọn môn muốn ẩn khỏi thời khóa biểu
+              </DropdownMenuLabel>
+              {hiddenCourses.length > 0 ? (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuGroup>
+                    <DropdownMenuCheckboxItem
+                      checked={false}
+                      onCheckedChange={onShowAllCourses}
+                    >
+                      Hiện tất cả môn
+                    </DropdownMenuCheckboxItem>
+                  </DropdownMenuGroup>
+                </>
+              ) : null}
+              <DropdownMenuSeparator />
+              <DropdownMenuGroup>
+                {courses.map((name) => (
+                  <DropdownMenuCheckboxItem
+                    key={name}
+                    checked={hiddenCourses.includes(name)}
+                    onCheckedChange={() => onToggleCourseVisibility(name)}
+                    className="h-auto min-h-8 items-start py-1.5 whitespace-normal"
+                  >
+                    {name}
+                  </DropdownMenuCheckboxItem>
+                ))}
+              </DropdownMenuGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
 
           {/* Nút cuộn trái/phải — cùng hàng toolbar, căn phải (desktop grid) */}
           {showScrollControls ? (
