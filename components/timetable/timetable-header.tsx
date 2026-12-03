@@ -2,6 +2,7 @@
 
 import { PageBreadcrumb } from "@/components/layout/page-breadcrumb"
 import { PageMenubar } from "@/components/layout/page-menubar"
+import { DepartmentRenameButton } from "@/components/departments/department-rename-button"
 import { cn } from "@/lib/utils"
 
 type TimetableHeaderProps = {
@@ -27,6 +28,10 @@ export function TimetableHeader({
   conflictSlot,
   className,
 }: TimetableHeaderProps) {
+  const currentDepartment = departments.find(
+    (department) => department.id === currentDeptId
+  )
+
   return (
     <header
       className={cn(
@@ -41,9 +46,14 @@ export function TimetableHeader({
             ...(departmentName ? [{ label: departmentName }] : []),
           ]}
         />
-        <h1 className="font-heading text-2xl font-semibold tracking-tight text-foreground">
-          {departmentName ?? "Timetable"}
-        </h1>
+        <div className="flex items-center gap-1">
+          <h1 className="font-heading text-2xl font-semibold tracking-tight text-foreground">
+            {departmentName ?? "Timetable"}
+          </h1>
+          {currentDepartment ? (
+            <DepartmentRenameButton department={currentDepartment} />
+          ) : null}
+        </div>
         <p className="text-sm text-muted-foreground">
           <span className="font-medium text-foreground/70">Semester 1</span>
           <span className="mx-1.5 text-border">•</span>

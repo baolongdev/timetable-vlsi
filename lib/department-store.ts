@@ -130,6 +130,27 @@ export const departmentStore = {
     if (!opts?.silent) appToast.success(`Đã xóa khoa «${name}»`)
   },
 
+  /** Đổi tên hiển thị của một sheet, giữ nguyên id để link hiện tại không đổi */
+  renameDepartment(
+    id: string,
+    newName: string,
+    opts?: { silent?: boolean }
+  ) {
+    const trimmed = newName.trim()
+    if (!trimmed) return
+
+    const current = store.read()
+    const existing = current.find((d) => d.id === id)
+    if (!existing || existing.name === trimmed) return
+
+    const updated = { ...existing, name: trimmed }
+    store.write(current.map((d) => (d.id === id ? updated : d)))
+    void pushOneDepartment(updated)
+    if (!opts?.silent) {
+      appToast.success("Đã đổi tên sheet", `${existing.name} → ${trimmed}`)
+    }
+  },
+
   /** Đổi tên môn học (theo MSMH) — cập nhật mọi nhóm lớp của mã đó */
   renameCourse(
     deptId: string,
