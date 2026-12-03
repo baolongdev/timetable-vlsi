@@ -135,7 +135,9 @@ export function TimetableDialog({
                 Nhóm này bị trùng lịch
               </p>
               <p className="text-[11px] leading-snug text-destructive/75">
-                Cần đổi cán bộ hoặc phòng (tab Phân công) để hết cảnh báo.
+                Bạn vẫn có thể mở tab Phân công để gán giảng viên. Lịch, tuần
+                học và phòng lấy từ file Excel; hãy nhập lại file để cập nhật
+                các thông tin đó.
               </p>
               <div className="flex flex-col gap-2.5">
                 {conflictMessages!.map((m, i) => (

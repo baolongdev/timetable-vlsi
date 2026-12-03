@@ -202,7 +202,10 @@ export function TimetableView() {
 
   const handleSelect = (schedule: Schedule) => {
     const conflicts = conflictIndex.byScheduleId.get(schedule.id)
-    if (conflicts?.length) {
+    // Trùng giảng viên cần cảnh báo trước để người dùng biết vì sao lựa chọn
+    // đó bị khóa. Trùng phòng không ngăn mở nhóm: người dùng vẫn cần vào tab
+    // Phân công để gán giảng viên, còn lịch/phòng sẽ được sửa khi nhập file.
+    if (conflicts?.some((conflict) => conflict.kind === "lecturer")) {
       setConflictWarning({ schedule, conflicts })
       return
     }
