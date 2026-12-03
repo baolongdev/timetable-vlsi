@@ -110,7 +110,10 @@ export const departmentStore = {
     const dept: Department = {
       id,
       name:
-        existing && existing.id !== importedId ? existing.name : sheetName,
+        existing &&
+        (existing.id !== importedId || slugify(existing.name) !== existing.id)
+          ? existing.name
+          : sheetName,
       routeAliases: existing?.routeAliases ?? [],
       fileName,
       uploadedAt: Date.now(),

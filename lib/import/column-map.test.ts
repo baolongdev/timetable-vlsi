@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 
 import { describe, expect, it } from "vitest"
+import * as XLSX from "xlsx"
 
 import {
   canonicalHeader,
@@ -238,5 +239,72 @@ describe("golden fixture — chống hồi quy lệch cột", () => {
     // trùng tiết; không cặp nào cùng người + cùng giờ trong fixture
     expect(idx.counts.lecturer).toBe(0)
     expect(idx.counts.room).toBe(0)
+  })
+})
+
+describe("header tuần của file 262_KTMT", () => {
+  it("đọc mẫu tuần từ cột «Lịch học (tuần)»", () => {
+    const wb = XLSX.utils.book_new()
+    const sheet = XLSX.utils.aoa_to_sheet([
+      [
+        "Mã số CB",
+        "Họ và tên CB",
+        "Thứ",
+        "Tiết",
+        "MMH",
+        "Tên môn học",
+        "Nhóm",
+        "Sĩ số",
+        "Phòng",
+        "Lịch học (tuần)",
+        "Ngôn ngữ",
+        "Tổ chuyên môn",
+      ],
+      [
+        "",
+        "",
+        2,
+        "-23456----------",
+        "CO1026",
+        "Thiết kế Luận lý với HDL (TN)",
+        "CC04",
+        40,
+        "C5-202",
+        "-------------4-6-8-0-----",
+        "TA",
+        "Kỹ thuật Máy tính",
+      ],
+      [
+        "",
+        "",
+        2,
+        "-23456----------",
+        "CO2008",
+        "Kiến trúc Máy tính (Th)",
+        "CC04",
+        40,
+        "C5-202",
+        "----------1-3-5-7--------",
+        "TA",
+        "Kỹ thuật Máy tính",
+      ],
+    ])
+    XLSX.utils.book_append_sheet(wb, sheet, "Sheet1")
+
+    const bytes = XLSX.write(wb, { bookType: "xlsx", type: "array" })
+    const data =
+      bytes instanceof ArrayBuffer
+        ? bytes
+        : (bytes.buffer.slice(
+            bytes.byteOffset,
+            bytes.byteOffset + bytes.byteLength
+          ) as ArrayBuffer)
+    const parsed = readAssignmentWorkbook(data)
+    const sections = parsed.bySheet.get("Sheet1") ?? []
+
+    expect(sections.map((section) => section.weeksLabel)).toEqual([
+      "14, 16, 18, 20",
+      "11, 13, 15, 17",
+    ])
   })
 })
