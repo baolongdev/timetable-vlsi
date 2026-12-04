@@ -55,9 +55,9 @@ export function TimetableHeader({
           ) : null}
         </div>
         <p className="text-sm text-muted-foreground">
-          <span className="font-medium text-foreground/70">Semester 1</span>
+          <span className="font-medium text-foreground/70">Semester 2</span>
           <span className="mx-1.5 text-border">•</span>
-          <span>2026</span>
+          <span>2026–2027</span>
           {departmentName ? (
             <>
               <span className="mx-1.5 text-border">•</span>

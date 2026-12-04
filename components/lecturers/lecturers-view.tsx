@@ -38,8 +38,9 @@ import { useDepartments } from "@/lib/department-store"
 import { getLecturerColor } from "@/lib/lecturer-colors"
 import { lecturerStore, useLecturers } from "@/lib/lecturer-store"
 import { getInitials } from "@/lib/person-color"
+import { getEffectiveAssignment } from "@/lib/schedule-builder"
 import { cn } from "@/lib/utils"
-import { slugifyVi } from "@/lib/vi-text"
+import { slugifyVi, teacherKey } from "@/lib/vi-text"
 import {
   LECTURER_ROLES,
   type Lecturer,
@@ -77,6 +78,21 @@ export function LecturersView() {
     [departments, deptParam, isUnassigned, isGuestOnly]
   )
 
+  // BK 262 names the semester-2 timetable, not a home/guest department.
+  const isBk262Timetable = Boolean(
+    dept && (dept.id === "bk-262" || slugifyVi(dept.name, "khoa") === "bk-262")
+  )
+
+  const timetableTeacherKeys = React.useMemo(() => {
+    if (!dept || !isBk262Timetable) return new Set<string>()
+    return new Set(
+      dept.sections
+        .map((section) => getEffectiveAssignment(dept, section).teacher)
+        .filter((teacher): teacher is string => Boolean(teacher?.trim()))
+        .map((teacher) => teacherKey(teacher))
+    )
+  }, [dept, isBk262Timetable])
+
   const deptLecturers = React.useMemo(() => {
     if (isUnassigned) return lecturers.filter((l) => !l.departmentId)
     if (isGuestOnly)
@@ -86,12 +102,43 @@ export function LecturersView() {
           l.guestDepartmentIds &&
           l.guestDepartmentIds.length > 0
       )
+    if (isBk262Timetable)
+      return lecturers.filter((l) =>
+        timetableTeacherKeys.has(teacherKey(l.name))
+      )
     if (!dept) return lecturers
     return lecturers.filter(
       (l) =>
         l.departmentId === dept.id || l.guestDepartmentIds?.includes(dept.id)
     )
-  }, [lecturers, dept, isUnassigned, isGuestOnly])
+  }, [
+    lecturers,
+    dept,
+    isUnassigned,
+    isGuestOnly,
+    isBk262Timetable,
+    timetableTeacherKeys,
+  ])
+
+  // Sum the scheduled period spans for each assigned teacher across the
+  // currently loaded timetables. This is a timetable count, not KPI hours.
+  const scheduledPeriodsByTeacher = React.useMemo(() => {
+    const counts = new Map<string, number>()
+    const schedules = dept ? [dept] : departments
+    for (const department of schedules) {
+      for (const section of department.sections) {
+        const teacher = getEffectiveAssignment(
+          department,
+          section
+        ).teacher?.trim()
+        if (!teacher) continue
+        const periods = Math.max(0, section.endPeriod - section.startPeriod + 1)
+        const key = teacherKey(teacher)
+        counts.set(key, (counts.get(key) ?? 0) + periods)
+      }
+    }
+    return counts
+  }, [departments, dept])
 
   const pageTitle = isGuestOnly
     ? "Chỉ thỉnh giảng"
@@ -291,8 +338,17 @@ export function LecturersView() {
                 </TableHead>
                 <TableHead>Họ và tên</TableHead>
                 <TableHead className="w-[140px]">Vai trò</TableHead>
-                <TableHead className="hidden w-[200px] lg:table-cell">
-                  Thỉnh giảng
+                <TableHead
+                  className="hidden w-[130px] text-right md:table-cell"
+                  title="Tổng tiết trong các khung giờ đã nhập, mỗi nhóm được tính một lần. Đây không phải giờ KPI."
+                >
+                  Tiết trong lịch
+                </TableHead>
+                <TableHead
+                  className="hidden w-[200px] lg:table-cell"
+                  title="Bộ môn khác nơi giảng viên có phân công thỉnh giảng; không phải học kỳ hoặc tên thời khóa biểu."
+                >
+                  Bộ môn thỉnh giảng
                 </TableHead>
                 {!dept ? (
                   <TableHead className="hidden md:table-cell">Khoa</TableHead>
@@ -308,7 +364,7 @@ export function LecturersView() {
               {filtered.length === 0 ? (
                 <TableRow>
                   <TableCell
-                    colSpan={dept ? 8 : 9}
+                    colSpan={dept ? 9 : 10}
                     className="h-40 text-center text-muted-foreground"
                   >
                     <div className="flex flex-col items-center gap-2">
@@ -368,24 +424,37 @@ export function LecturersView() {
                           {lecturer.role}
                         </Badge>
                       </TableCell>
+                      <TableCell className="hidden text-right font-mono text-xs text-muted-foreground tabular-nums md:table-cell">
+                        {(
+                          scheduledPeriodsByTeacher.get(
+                            teacherKey(lecturer.name)
+                          ) ?? 0
+                        ).toLocaleString("vi-VN")}
+                      </TableCell>
                       <TableCell className="hidden lg:table-cell">
-                        {lecturer.guestDepartmentIds?.length > 0 ? (
+                        {lecturer.guestDepartmentIds?.filter(
+                          (gId) => !isBk262Timetable || gId !== dept?.id
+                        ).length > 0 ? (
                           <div className="flex flex-wrap gap-1">
-                            {lecturer.guestDepartmentIds.map((gId) => {
-                              const gDept = departments.find(
-                                (d) => d.id === gId
+                            {lecturer.guestDepartmentIds
+                              .filter(
+                                (gId) => !isBk262Timetable || gId !== dept?.id
                               )
-                              return gDept ? (
-                                <Badge
-                                  key={gId}
-                                  variant="outline"
-                                  className="gap-1 text-[10px] font-normal text-amber-600"
-                                >
-                                  <ArrowRightLeft className="size-2.5" />
-                                  {gDept.name}
-                                </Badge>
-                              ) : null
-                            })}
+                              .map((gId) => {
+                                const gDept = departments.find(
+                                  (d) => d.id === gId
+                                )
+                                return gDept ? (
+                                  <Badge
+                                    key={gId}
+                                    variant="outline"
+                                    className="gap-1 text-[10px] font-normal text-amber-600"
+                                  >
+                                    <ArrowRightLeft className="size-2.5" />
+                                    {gDept.name}
+                                  </Badge>
+                                ) : null
+                              })}
                           </div>
                         ) : (
                           <span className="text-xs text-muted-foreground">
@@ -454,7 +523,7 @@ export function LecturersView() {
         open={formOpen}
         onOpenChange={setFormOpen}
         lecturer={editing}
-        defaultDepartmentId={dept?.id}
+        defaultDepartmentId={isBk262Timetable ? undefined : dept?.id}
         onSubmit={handleSubmit}
       />
 
