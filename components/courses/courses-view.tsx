@@ -452,14 +452,14 @@ export function CoursesView() {
                 <TableHead className="sticky top-0 z-20 min-w-[160px] border-b bg-background">
                   Tên môn học
                 </TableHead>
-                <TableHead className="sticky top-0 z-20 w-[100px] border-b bg-background text-center">
-                  Nhóm lớp
-                </TableHead>
                 <TableHead
                   className="sticky top-0 z-20 w-[170px] border-b bg-background text-right"
                   title="Tổng KPI dự kiến của các nhóm thuộc môn. Loại GD có thể là gợi ý; rule kỳ 262 suy luận từ kỳ 261."
                 >
                   KPI dự kiến
+                </TableHead>
+                <TableHead className="sticky top-0 z-20 w-[100px] border-b bg-background text-center">
+                  Nhóm lớp
                 </TableHead>
                 <TableHead className="sticky top-0 z-20 w-[90px] border-b bg-background text-center">
                   Chưa phân công
@@ -490,10 +490,10 @@ export function CoursesView() {
                         <Skeleton className="h-4 w-48" />
                       </TableCell>
                       <TableCell>
-                        <Skeleton className="h-5 w-14 rounded-md" />
+                        <Skeleton className="ml-auto h-4 w-24" />
                       </TableCell>
                       <TableCell>
-                        <Skeleton className="ml-auto h-4 w-24" />
+                        <Skeleton className="h-5 w-14 rounded-md" />
                       </TableCell>
                       <TableCell>
                         <Skeleton className="h-5 w-12 rounded-full" />
@@ -606,26 +606,6 @@ export function CoursesView() {
                             ) : null}
                           </span>
                         </TableCell>
-                        <TableCell className="text-center">
-                          {sectionCount > 0 ? (
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              className="h-7 gap-1 rounded-lg px-2 font-mono text-xs text-muted-foreground tabular-nums hover:text-foreground"
-                              onClick={(e) => {
-                                e.stopPropagation()
-                                openSections(course)
-                              }}
-                            >
-                              <CalendarDays className="size-3.5 opacity-60" />
-                              {sectionCount} nhóm
-                            </Button>
-                          ) : (
-                            <span className="text-xs text-muted-foreground">
-                              —
-                            </span>
-                          )}
-                        </TableCell>
                         <TableCell className="text-right">
                           {workload?.hours !== null &&
                           workload?.hours !== undefined ? (
@@ -669,6 +649,26 @@ export function CoursesView() {
                                 {"\nMở chi tiết môn để kiểm tra từng nhóm."}
                               </TooltipContent>
                             </Tooltip>
+                          )}
+                        </TableCell>
+                        <TableCell className="text-center">
+                          {sectionCount > 0 ? (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="h-7 gap-1 rounded-lg px-2 font-mono text-xs text-muted-foreground tabular-nums hover:text-foreground"
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                openSections(course)
+                              }}
+                            >
+                              <CalendarDays className="size-3.5 opacity-60" />
+                              {sectionCount} nhóm
+                            </Button>
+                          ) : (
+                            <span className="text-xs text-muted-foreground">
+                              —
+                            </span>
                           )}
                         </TableCell>
                         <TableCell className="text-center">
