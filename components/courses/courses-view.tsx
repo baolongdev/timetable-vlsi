@@ -68,6 +68,7 @@ import {
   setsIntersect,
 } from "@/lib/schedule-conflicts"
 import { useLecturers } from "@/lib/lecturer-store"
+import { calculateCourseWorkload } from "@/lib/teaching-workload"
 import { cn } from "@/lib/utils"
 import { slugifyVi } from "@/lib/vi-text"
 import type { Course } from "@/types/course"
@@ -216,6 +217,21 @@ export function CoursesView() {
       leadLecturer: _teachers[0],
     }))
   }, [dept])
+
+  const workloadByCourse = React.useMemo(() => {
+    const result = new Map<string, ReturnType<typeof calculateCourseWorkload>>()
+    if (!dept) return result
+    for (const course of effectiveCourses) {
+      const sections = dept.sections.filter(
+        (section) => section.code === course.code
+      )
+      result.set(
+        course.code,
+        calculateCourseWorkload(sections, dept.assignments)
+      )
+    }
+    return result
+  }, [dept, effectiveCourses])
 
   const [sectionsOpen, setSectionsOpen] = React.useState(false)
   const [viewing, setViewing] = React.useState<Course | null>(null)
@@ -420,7 +436,7 @@ export function CoursesView() {
           <Table
             containerClassName="overflow-visible"
             className={cn(
-              "min-w-[800px] border-separate border-spacing-0",
+              "min-w-[950px] border-separate border-spacing-0",
               "[&_td]:py-2.5 [&_td:first-child]:pl-4 [&_th:first-child]:pl-4",
               "[&_td:last-child]:pr-4 [&_th:last-child]:pr-4"
             )}
@@ -438,6 +454,12 @@ export function CoursesView() {
                 </TableHead>
                 <TableHead className="sticky top-0 z-20 w-[100px] border-b bg-background text-center">
                   Nhóm lớp
+                </TableHead>
+                <TableHead
+                  className="sticky top-0 z-20 w-[170px] border-b bg-background text-right"
+                  title="Tổng KPI dự kiến của các nhóm thuộc môn. Loại GD có thể là gợi ý; rule kỳ 262 suy luận từ kỳ 261."
+                >
+                  KPI dự kiến
                 </TableHead>
                 <TableHead className="sticky top-0 z-20 w-[90px] border-b bg-background text-center">
                   Chưa phân công
@@ -471,6 +493,9 @@ export function CoursesView() {
                         <Skeleton className="h-5 w-14 rounded-md" />
                       </TableCell>
                       <TableCell>
+                        <Skeleton className="ml-auto h-4 w-24" />
+                      </TableCell>
+                      <TableCell>
                         <Skeleton className="h-5 w-12 rounded-full" />
                       </TableCell>
                       <TableCell>
@@ -488,7 +513,7 @@ export function CoursesView() {
               ) : filtered.length === 0 ? (
                 <TableRow>
                   <TableCell
-                    colSpan={8}
+                    colSpan={9}
                     className="h-40 text-center text-muted-foreground"
                   >
                     <div className="flex flex-col items-center gap-2">
@@ -513,6 +538,7 @@ export function CoursesView() {
                         ).length
                       : 0
                     const conflict = conflictByCode.get(course.code)
+                    const workload = workloadByCourse.get(course.code)
 
                     return (
                       <TableRow
@@ -600,6 +626,51 @@ export function CoursesView() {
                             </span>
                           )}
                         </TableCell>
+                        <TableCell className="text-right">
+                          {workload?.hours !== null &&
+                          workload?.hours !== undefined ? (
+                            <Tooltip>
+                              <TooltipTrigger
+                                render={
+                                  <span className="cursor-help font-mono text-xs text-foreground tabular-nums" />
+                                }
+                              >
+                                {workload.hours.toFixed(2)} giờ
+                                {workload.inferredGroups > 0 ? "*" : ""}
+                                {workload.readyGroups < workload.totalGroups
+                                  ? ` · ${workload.readyGroups}/${workload.totalGroups} nhóm`
+                                  : ""}
+                              </TooltipTrigger>
+                              <TooltipContent className="max-w-sm whitespace-pre-line">
+                                KPI dự kiến toàn môn: tổng các nhóm lớp đã đủ dữ
+                                liệu.
+                                {workload.inferredGroups > 0
+                                  ? `\n${workload.inferredGroups} nhóm đang dùng loại GD gợi ý theo mã nhóm.`
+                                  : ""}
+                                {workload.readyGroups < workload.totalGroups
+                                  ? `\nCòn ${workload.totalGroups - workload.readyGroups} nhóm chưa đủ dữ liệu.`
+                                  : ""}
+                                {`\nPhiên bản rule: ${workload.ruleVersion}.`}
+                              </TooltipContent>
+                            </Tooltip>
+                          ) : (
+                            <Tooltip>
+                              <TooltipTrigger
+                                render={
+                                  <span className="cursor-help text-xs text-amber-700 dark:text-amber-400" />
+                                }
+                              >
+                                Chưa đủ dữ liệu
+                              </TooltipTrigger>
+                              <TooltipContent className="max-w-sm whitespace-pre-line">
+                                {workload?.missing.length
+                                  ? workload.missing.join("\n")
+                                  : "Mở môn học để chọn loại giảng dạy và chương trình nếu cần."}
+                                {"\nMở chi tiết môn để kiểm tra từng nhóm."}
+                              </TooltipContent>
+                            </Tooltip>
+                          )}
+                        </TableCell>
                         <TableCell className="text-center">
                           {unassignedCount > 0 ? (
                             <Badge
@@ -655,7 +726,7 @@ export function CoursesView() {
                   {visibleCount < filtered.length ? (
                     <TableRow>
                       <TableCell
-                        colSpan={8}
+                        colSpan={9}
                         className="h-10 py-2 text-center text-xs text-muted-foreground"
                       >
                         <div className="flex items-center justify-center gap-2">
@@ -666,7 +737,7 @@ export function CoursesView() {
                     </TableRow>
                   ) : null}
                   <TableRow>
-                    <TableCell colSpan={8} className="p-0">
+                    <TableCell colSpan={9} className="p-0">
                       <div ref={sentinelRef} className="h-px" />
                     </TableCell>
                   </TableRow>

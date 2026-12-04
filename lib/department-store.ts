@@ -157,11 +157,13 @@ export const departmentStore = {
     const nextId = slugify(trimmed)
     const duplicate = current.find(
       (d) =>
-        d.id !== id &&
-        (d.id === nextId || d.routeAliases?.includes(nextId))
+        d.id !== id && (d.id === nextId || d.routeAliases?.includes(nextId))
     )
     if (duplicate) {
-      appToast.error("URL đã được sử dụng", `Sheet «${duplicate.name}» đang dùng /timetable/${nextId}`)
+      appToast.error(
+        "URL đã được sử dụng",
+        `Sheet «${duplicate.name}» đang dùng /timetable/${nextId}`
+      )
       return null
     }
     if (existing.name === trimmed && existing.id === nextId) return nextId
@@ -297,27 +299,34 @@ export const departmentStore = {
  */
 let assignBatch = 0
 let assignTimer: number | null = null
-let lastTeacher: string | undefined
+let lastAssignmentMessage = "Đã cập nhật thông tin nhóm lớp"
 
 function notifyAssigned(patch: Assignment) {
   if (typeof window === "undefined") return
   assignBatch += 1
-  lastTeacher = patch.teacher
+  if (patch.teacher !== undefined) {
+    lastAssignmentMessage = patch.teacher
+      ? `CB giảng dạy: ${patch.teacher}`
+      : "Đã bỏ phân công CB giảng dạy"
+  } else if (patch.componentType !== undefined) {
+    lastAssignmentMessage = patch.componentType
+      ? `Loại giảng dạy: ${patch.componentType}`
+      : "Đã bỏ loại giảng dạy"
+  } else if (patch.programType !== undefined) {
+    lastAssignmentMessage = patch.programType
+      ? `Chương trình: ${patch.programType === "graduate" ? "Sau đại học" : "Đại học"}`
+      : "Đã bỏ chương trình đào tạo"
+  }
   if (assignTimer != null) window.clearTimeout(assignTimer)
   assignTimer = window.setTimeout(() => {
     const count = assignBatch
     assignBatch = 0
     assignTimer = null
     if (count > 1) {
-      appToast.success("Đã lưu phân công", `${count} nhóm lớp`)
+      appToast.success("Đã lưu nhóm lớp", `${count} cập nhật`)
       return
     }
-    appToast.success(
-      "Đã lưu phân công",
-      lastTeacher
-        ? `CB giảng dạy: ${lastTeacher}`
-        : "Đã bỏ phân công CB giảng dạy"
-    )
+    appToast.success("Đã lưu nhóm lớp", lastAssignmentMessage)
   }, 900)
 }
 

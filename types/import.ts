@@ -28,6 +28,10 @@ export type ImportedSection = {
 export type Assignment = {
   /** Cán bộ giảng dạy */
   teacher?: string
+  /** Loại thành phần dùng tính KPI; có thể được gợi ý từ mã nhóm và cần xác nhận. */
+  componentType?: "LT" | "BT" | "TN" | "BTL" | "DA" | ""
+  /** Chương trình chỉ cần chọn để xác định hệ số LT tiếng Việt. */
+  programType?: "undergraduate" | "graduate" | ""
 }
 
 /**
@@ -45,6 +49,8 @@ export type Assignment = {
  */
 export const ASSIGNMENT_FIELDS = [
   "teacher",
+  "componentType",
+  "programType",
 ] as const satisfies readonly (keyof Assignment)[]
 
 export type AssignmentField = (typeof ASSIGNMENT_FIELDS)[number]

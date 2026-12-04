@@ -32,6 +32,13 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import {
   getPeriodRangeLabel,
   getSectionDayLabel,
 } from "@/data/timetable-constants"
@@ -40,6 +47,11 @@ import { cn } from "@/lib/utils"
 import type { Course } from "@/types/course"
 import type { Assignment } from "@/types/import"
 import { SECTION_LANGUAGE_LABEL, type CourseSection } from "@/types/section"
+import {
+  calculateGroupWorkload,
+  suggestComponentType,
+  type TeachingComponentType,
+} from "@/lib/teaching-workload"
 
 type CourseSectionsDialogProps = {
   open: boolean
@@ -156,6 +168,13 @@ export function CourseSectionsDialog({
   const conflictCount = getConflict
     ? sections.filter((s) => getConflict(s)).length
     : 0
+  const sectionsByGroup = new Map<string, CourseSection[]>()
+  for (const section of sections) {
+    const key = `${section.code}-${section.group}`
+    const rows = sectionsByGroup.get(key) ?? []
+    rows.push(section)
+    sectionsByGroup.set(key, rows)
+  }
 
   const toggleSort = (key: SortKey, additive: boolean) => {
     setSorts((prev) => {
@@ -259,7 +278,7 @@ export function CourseSectionsDialog({
               <Table
                 containerClassName="overflow-visible"
                 className={cn(
-                  assignable ? "min-w-[980px]" : "min-w-[640px]",
+                  assignable ? "min-w-[1420px]" : "min-w-[640px]",
                   "border-separate border-spacing-0",
                   "[&_td]:py-2 [&_td:first-child]:pl-3 [&_th:first-child]:pl-3",
                   "[&_td:last-child]:pr-3 [&_th:last-child]:pr-3"
@@ -319,6 +338,19 @@ export function CourseSectionsDialog({
                       className="w-[60px]"
                     />
                     {assignable ? (
+                      <>
+                        <TableHead className="sticky top-0 z-20 w-[130px] border-b bg-background">
+                          Loại GD
+                        </TableHead>
+                        <TableHead className="sticky top-0 z-20 w-[120px] border-b bg-background">
+                          CTĐT
+                        </TableHead>
+                        <TableHead className="sticky top-0 z-20 w-[150px] border-b bg-background text-right">
+                          KPI dự kiến
+                        </TableHead>
+                      </>
+                    ) : null}
+                    {assignable ? (
                       <SortableHead
                         label="CB giảng dạy"
                         sortKey="teacher"
@@ -332,8 +364,22 @@ export function CourseSectionsDialog({
                 <TableBody>
                   {sorted.map((s) => {
                     const conflict = getConflict?.(s)
-                    const teacher = getAssignment?.(s).teacher
+                    const assignment = getAssignment?.(s) ?? {}
+                    const teacher = assignment.teacher
                     const unassigned = assignable && !teacher
+                    const key = `${s.code}-${s.group}`
+                    const groupSections = sectionsByGroup.get(key) ?? [s]
+                    const groupWorkload = calculateGroupWorkload(
+                      groupSections.map((section) => ({
+                        ...section,
+                        lead: undefined,
+                        teacher: undefined,
+                        department: "",
+                        sheet: "",
+                      })),
+                      assignment
+                    )
+                    const suggestedType = suggestComponentType(s.group)
                     return (
                       <TableRow
                         key={`${s.code}-${s.group}`}
@@ -417,11 +463,111 @@ export function CourseSectionsDialog({
                           </Tooltip>
                         </TableCell>
                         {assignable ? (
+                          <>
+                            <TableCell>
+                              <Select
+                                value={assignment.componentType || "__unset__"}
+                                onValueChange={(value) =>
+                                  onAssign!(key, {
+                                    componentType:
+                                      value === "__unset__"
+                                        ? ""
+                                        : (value as TeachingComponentType),
+                                  })
+                                }
+                              >
+                                <SelectTrigger className="w-[120px]">
+                                  <SelectValue placeholder="Chọn loại GD" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  <SelectItem value="__unset__">
+                                    {suggestedType
+                                      ? `Gợi ý ${suggestedType}`
+                                      : "Chưa chọn"}
+                                  </SelectItem>
+                                  {(
+                                    [
+                                      ["LT", "Lý thuyết"],
+                                      ["BT", "Bài tập"],
+                                      ["TN", "Thí nghiệm"],
+                                      ["BTL", "Bài tập lớn"],
+                                      ["DA", "Đồ án"],
+                                    ] as const
+                                  ).map(([value, label]) => (
+                                    <SelectItem key={value} value={value}>
+                                      {value} · {label}
+                                    </SelectItem>
+                                  ))}
+                                </SelectContent>
+                              </Select>
+                            </TableCell>
+                            <TableCell>
+                              {groupWorkload.componentType === "LT" &&
+                              s.language === "V" ? (
+                                <Select
+                                  value={assignment.programType || "__unset__"}
+                                  onValueChange={(value) =>
+                                    onAssign!(key, {
+                                      programType:
+                                        value === "__unset__"
+                                          ? ""
+                                          : (value as
+                                              "undergraduate" | "graduate"),
+                                    })
+                                  }
+                                >
+                                  <SelectTrigger className="w-[110px]">
+                                    <SelectValue placeholder="ĐH / SĐH" />
+                                  </SelectTrigger>
+                                  <SelectContent>
+                                    <SelectItem value="__unset__">
+                                      Chọn CTĐT
+                                    </SelectItem>
+                                    <SelectItem value="undergraduate">
+                                      Đại học
+                                    </SelectItem>
+                                    <SelectItem value="graduate">
+                                      Sau đại học
+                                    </SelectItem>
+                                  </SelectContent>
+                                </Select>
+                              ) : (
+                                <span className="text-xs text-muted-foreground">
+                                  —
+                                </span>
+                              )}
+                            </TableCell>
+                            <TableCell className="text-right">
+                              <Tooltip>
+                                <TooltipTrigger
+                                  render={
+                                    <span className="font-mono text-xs text-muted-foreground tabular-nums" />
+                                  }
+                                >
+                                  {groupWorkload.hours === null
+                                    ? "Thiếu dữ liệu"
+                                    : `${groupWorkload.hours.toFixed(2)} giờ${groupWorkload.inferredType ? "*" : ""}`}
+                                </TooltipTrigger>
+                                <TooltipContent className="max-w-sm whitespace-pre-line">
+                                  {groupWorkload.explanation}
+                                  {groupWorkload.inferredType
+                                    ? "\nLoại GD đang là gợi ý theo mã nhóm; hãy xác nhận ở cột Loại GD."
+                                    : ""}
+                                  {groupWorkload.ruleVersion ===
+                                  "262-estimated-from-261"
+                                    ? "\nRule 262 ước tính theo dữ liệu kỳ 261."
+                                    : ""}
+                                </TooltipContent>
+                              </Tooltip>
+                            </TableCell>
+                          </>
+                        ) : null}
+                        {assignable ? (
                           <TableCell>
                             <LecturerPicker
                               value={getAssignment!(s).teacher ?? null}
                               onValueChange={(value) =>
-                                onAssign!(`${s.code}-${s.group}`, {
+                                onAssign!(key, {
                                   teacher: value ?? undefined,
                                 })
                               }

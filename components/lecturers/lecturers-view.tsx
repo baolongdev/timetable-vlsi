@@ -120,26 +120,6 @@ export function LecturersView() {
     timetableTeacherKeys,
   ])
 
-  // Sum the scheduled period spans for each assigned teacher across the
-  // currently loaded timetables. This is a timetable count, not KPI hours.
-  const scheduledPeriodsByTeacher = React.useMemo(() => {
-    const counts = new Map<string, number>()
-    const schedules = dept ? [dept] : departments
-    for (const department of schedules) {
-      for (const section of department.sections) {
-        const teacher = getEffectiveAssignment(
-          department,
-          section
-        ).teacher?.trim()
-        if (!teacher) continue
-        const periods = Math.max(0, section.endPeriod - section.startPeriod + 1)
-        const key = teacherKey(teacher)
-        counts.set(key, (counts.get(key) ?? 0) + periods)
-      }
-    }
-    return counts
-  }, [departments, dept])
-
   const pageTitle = isGuestOnly
     ? "Chỉ thỉnh giảng"
     : isUnassigned
@@ -339,12 +319,6 @@ export function LecturersView() {
                 <TableHead>Họ và tên</TableHead>
                 <TableHead className="w-[140px]">Vai trò</TableHead>
                 <TableHead
-                  className="hidden w-[130px] text-right md:table-cell"
-                  title="Tổng tiết trong các khung giờ đã nhập, mỗi nhóm được tính một lần. Đây không phải giờ KPI."
-                >
-                  Tiết trong lịch
-                </TableHead>
-                <TableHead
                   className="hidden w-[200px] lg:table-cell"
                   title="Bộ môn khác nơi giảng viên có phân công thỉnh giảng; không phải học kỳ hoặc tên thời khóa biểu."
                 >
@@ -364,7 +338,7 @@ export function LecturersView() {
               {filtered.length === 0 ? (
                 <TableRow>
                   <TableCell
-                    colSpan={dept ? 9 : 10}
+                    colSpan={dept ? 8 : 9}
                     className="h-40 text-center text-muted-foreground"
                   >
                     <div className="flex flex-col items-center gap-2">
@@ -423,13 +397,6 @@ export function LecturersView() {
                         >
                           {lecturer.role}
                         </Badge>
-                      </TableCell>
-                      <TableCell className="hidden text-right font-mono text-xs text-muted-foreground tabular-nums md:table-cell">
-                        {(
-                          scheduledPeriodsByTeacher.get(
-                            teacherKey(lecturer.name)
-                          ) ?? 0
-                        ).toLocaleString("vi-VN")}
                       </TableCell>
                       <TableCell className="hidden lg:table-cell">
                         {lecturer.guestDepartmentIds?.filter(

@@ -50,6 +50,18 @@ export async function PATCH(request: NextRequest, ctx: Ctx) {
       if (typeof value !== "string") {
         return NextResponse.json({ error: "invalid_patch" }, { status: 400 })
       }
+      if (
+        field === "componentType" &&
+        !["", "LT", "BT", "TN", "BTL", "DA"].includes(value)
+      ) {
+        return NextResponse.json({ error: "invalid_patch" }, { status: 400 })
+      }
+      if (
+        field === "programType" &&
+        !["", "undergraduate", "graduate"].includes(value)
+      ) {
+        return NextResponse.json({ error: "invalid_patch" }, { status: 400 })
+      }
       setFields[`assignments.${body.key}.${field}`] = value
       written++
     }
