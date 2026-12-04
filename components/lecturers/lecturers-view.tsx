@@ -39,6 +39,7 @@ import { getLecturerColor } from "@/lib/lecturer-colors"
 import { lecturerStore, useLecturers } from "@/lib/lecturer-store"
 import { getInitials } from "@/lib/person-color"
 import { getEffectiveAssignment } from "@/lib/schedule-builder"
+import { calculateLecturerWorkload } from "@/lib/teaching-workload"
 import { cn } from "@/lib/utils"
 import { slugifyVi, teacherKey } from "@/lib/vi-text"
 import {
@@ -156,6 +157,39 @@ export function LecturersView() {
       return matchSearch && matchRole
     })
   }, [deptLecturers, search, roleFilter])
+
+  const workloadByLecturer = React.useMemo(() => {
+    const result = new Map<
+      string,
+      ReturnType<typeof calculateLecturerWorkload>
+    >()
+    const scope = dept ? [dept] : departments
+    for (const lecturer of deptLecturers) {
+      const parts = scope.map((department) =>
+        calculateLecturerWorkload(
+          department.sections,
+          department.assignments,
+          lecturer.name
+        )
+      )
+      const readyGroups = parts.reduce((sum, part) => sum + part.readyGroups, 0)
+      const totalGroups = parts.reduce((sum, part) => sum + part.totalGroups, 0)
+      const inferredGroups = parts.reduce(
+        (sum, part) => sum + part.inferredGroups,
+        0
+      )
+      const knownHours = parts.reduce((sum, part) => sum + (part.hours ?? 0), 0)
+      result.set(lecturer.id, {
+        hours: totalGroups === 0 ? 0 : readyGroups > 0 ? knownHours : null,
+        readyGroups,
+        totalGroups,
+        inferredGroups,
+        missing: [...new Set(parts.flatMap((part) => part.missing))],
+        ruleVersion: parts[0]?.ruleVersion ?? "—",
+      })
+    }
+    return result
+  }, [dept, departments, deptLecturers])
 
   const openCreate = () => {
     setEditing(null)
@@ -319,6 +353,12 @@ export function LecturersView() {
                 <TableHead>Họ và tên</TableHead>
                 <TableHead className="w-[140px]">Vai trò</TableHead>
                 <TableHead
+                  className="w-[140px] text-right"
+                  title="Tổng KPI dự kiến từ các nhóm đã phân công cho giảng viên trong thời khóa biểu đang xem."
+                >
+                  KPI dự kiến
+                </TableHead>
+                <TableHead
                   className="hidden w-[200px] lg:table-cell"
                   title="Bộ môn khác nơi giảng viên có phân công thỉnh giảng; không phải học kỳ hoặc tên thời khóa biểu."
                 >
@@ -338,7 +378,7 @@ export function LecturersView() {
               {filtered.length === 0 ? (
                 <TableRow>
                   <TableCell
-                    colSpan={dept ? 8 : 9}
+                    colSpan={dept ? 9 : 10}
                     className="h-40 text-center text-muted-foreground"
                   >
                     <div className="flex flex-col items-center gap-2">
@@ -352,6 +392,7 @@ export function LecturersView() {
                   const deptName = departments.find(
                     (d) => d.id === lecturer.departmentId
                   )?.name
+                  const workload = workloadByLecturer.get(lecturer.id)
                   return (
                     <TableRow key={lecturer.id}>
                       <TableCell className="text-center font-mono text-xs text-muted-foreground tabular-nums">
@@ -397,6 +438,32 @@ export function LecturersView() {
                         >
                           {lecturer.role}
                         </Badge>
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <Tooltip>
+                          <TooltipTrigger
+                            render={
+                              <span className="cursor-help font-mono text-xs tabular-nums" />
+                            }
+                          >
+                            {workload?.hours === null ||
+                            workload?.hours === undefined
+                              ? "Chưa đủ dữ liệu"
+                              : `${workload.hours.toFixed(2)} giờ${workload.inferredGroups ? "*" : ""}`}
+                          </TooltipTrigger>
+                          <TooltipContent className="max-w-sm whitespace-pre-line">
+                            {workload?.totalGroups === 0
+                              ? "Chưa có nhóm lớp được phân công trong thời khóa biểu này."
+                              : `Tổng KPI từ ${workload?.readyGroups}/${workload?.totalGroups} nhóm được phân công.`}
+                            {workload?.inferredGroups
+                              ? `\n${workload.inferredGroups} nhóm dùng loại giảng dạy gợi ý theo mã nhóm.`
+                              : ""}
+                            {workload?.missing.length
+                              ? `\nChưa tính đủ: ${workload.missing.join(", ")}.`
+                              : ""}
+                            {`\nRule ${workload?.ruleVersion}; đây là số dự kiến.`}
+                          </TooltipContent>
+                        </Tooltip>
                       </TableCell>
                       <TableCell className="hidden lg:table-cell">
                         {lecturer.guestDepartmentIds?.filter(

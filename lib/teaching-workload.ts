@@ -1,5 +1,6 @@
 import { TEACHING_WORKLOAD_RULES } from "@/data/teaching-workload-rules"
 import type { Assignment, ImportedSection } from "@/types/import"
+import { teacherKey } from "@/lib/vi-text"
 
 export type TeachingComponentType = NonNullable<Assignment["componentType"]>
 export type TeachingProgramType = NonNullable<Assignment["programType"]>
@@ -23,6 +24,8 @@ export type CourseWorkloadResult = {
   missing: string[]
   ruleVersion: string
 }
+
+export type LecturerWorkloadResult = CourseWorkloadResult
 
 /** Gợi ý ban đầu; người dùng có thể chọn lại ở chi tiết nhóm lớp. */
 export function suggestComponentType(
@@ -286,6 +289,63 @@ export function calculateCourseWorkload(
     hours: readyGroups > 0 ? total : null,
     readyGroups,
     totalGroups: groups.size,
+    inferredGroups,
+    missing: [...missing],
+    ruleVersion: TEACHING_WORKLOAD_RULES.version,
+  }
+}
+
+/** KPI dự kiến của các nhóm thực sự được giao cho một giảng viên. */
+export function calculateLecturerWorkload(
+  sections: ImportedSection[],
+  assignments: Record<string, Assignment>,
+  lecturerName: string
+): LecturerWorkloadResult {
+  const target = teacherKey(lecturerName)
+  const groups = new Map<string, ImportedSection[]>()
+  for (const section of sections) {
+    const key = `${section.code}-${section.group}`
+    const rows = groups.get(key) ?? []
+    rows.push(section)
+    groups.set(key, rows)
+  }
+
+  let hours = 0
+  let readyGroups = 0
+  let totalGroups = 0
+  let inferredGroups = 0
+  const missing = new Set<string>()
+  for (const [key, rows] of groups) {
+    const assignment = assignments[key] ?? {}
+    const assignedTeacher = assignment.teacher?.trim()
+    const importedTeachers = [
+      ...new Set(
+        rows
+          .map((row) => row.teacher?.trim())
+          .filter((name): name is string => Boolean(name))
+      ),
+    ]
+    const teachers = assignedTeacher ? [assignedTeacher] : importedTeachers
+    if (!teachers.some((name) => teacherKey(name) === target)) continue
+    totalGroups++
+    if (teachers.length > 1) {
+      missing.add("nhóm có nhiều giảng viên, chưa xác định tỷ lệ chia KPI")
+      continue
+    }
+    const result = calculateGroupWorkload(rows, assignment)
+    if (result.hours === null) {
+      for (const reason of result.missing) missing.add(reason)
+      continue
+    }
+    hours += result.hours
+    readyGroups++
+    if (result.inferredType) inferredGroups++
+  }
+
+  return {
+    hours: totalGroups === 0 ? 0 : readyGroups > 0 ? hours : null,
+    readyGroups,
+    totalGroups,
     inferredGroups,
     missing: [...missing],
     ruleVersion: TEACHING_WORKLOAD_RULES.version,
