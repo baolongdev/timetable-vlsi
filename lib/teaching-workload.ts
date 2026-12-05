@@ -27,17 +27,23 @@ export type CourseWorkloadResult = {
 
 export type LecturerWorkloadResult = CourseWorkloadResult
 
-/** Gợi ý ban đầu; người dùng có thể chọn lại ở chi tiết nhóm lớp. */
+/**
+ * Gợi ý ban đầu theo TÊN MÔN; người dùng có thể chọn lại ở chi tiết nhóm lớp.
+ *
+ * KHÔNG suy từ mã nhóm: ở BK, tiền tố nhóm là hệ đào tạo chứ không phải loại
+ * giảng dạy — `L01` là lớp thường, `CC` chất lượng cao, `TN` tài năng, `CH`
+ * cao học. Cách cũ (`L…`/`TN…` → thí nghiệm) làm gần như mọi lớp lý thuyết bị
+ * tính theo công thức TN. Xem docs/teaching-workload/IMPLEMENTATION_PLAN.md.
+ */
 export function suggestComponentType(
-  group: string
+  courseName: string
 ): TeachingComponentType | null {
-  const normalized = group.trim().toUpperCase()
-  if (normalized.startsWith("BTL")) return "BTL"
-  if (normalized.startsWith("BT")) return "BT"
-  if (normalized.startsWith("TN") || normalized.startsWith("L")) return "TN"
-  if (normalized.startsWith("DA")) return "DA"
-  if (normalized.startsWith("CC")) return "LT"
-  return null
+  const name = courseName.trim().toLowerCase()
+  if (!name) return null
+  if (/\((tn|th)\)|thí nghiệm|thực hành/.test(name)) return "TN"
+  if (/bài tập lớn/.test(name)) return "BTL"
+  if (/đồ án/.test(name)) return "DA"
+  return "LT"
 }
 
 /** Parse tuần một cách chặt: nhãn rỗng/không đọc được thì không ước lượng T. */
@@ -186,7 +192,7 @@ export function calculateGroupWorkload(
   rows: ImportedSection[],
   assignment: Assignment
 ): GroupWorkloadResult {
-  const suggested = suggestComponentType(rows[0]?.group ?? "")
+  const suggested = suggestComponentType(rows[0]?.courseName ?? "")
   const componentType = assignment.componentType || suggested
   const inferredType = !assignment.componentType && Boolean(suggested)
   const missing: string[] = []
@@ -317,7 +323,6 @@ export function calculateLecturerWorkload(
   const missing = new Set<string>()
   for (const [key, rows] of groups) {
     const assignment = assignments[key] ?? {}
-    const assignedTeacher = assignment.teacher?.trim()
     const importedTeachers = [
       ...new Set(
         rows
@@ -325,7 +330,16 @@ export function calculateLecturerWorkload(
           .filter((name): name is string => Boolean(name))
       ),
     ]
-    const teachers = assignedTeacher ? [assignedTeacher] : importedTeachers
+    // Giống getEffectiveAssignment: teacher === "" nghĩa là ĐÃ BỎ phân công,
+    // không được rơi về giảng viên trong file import (nếu không KPI vẫn cộng
+    // cho người đã bị gỡ khỏi nhóm).
+    const assigned = assignment.teacher
+    const teachers =
+      assigned != null
+        ? assigned.trim()
+          ? [assigned.trim()]
+          : []
+        : importedTeachers
     if (!teachers.some((name) => teacherKey(name) === target)) continue
     totalGroups++
     if (teachers.length > 1) {

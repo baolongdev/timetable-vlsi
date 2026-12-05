@@ -103,9 +103,14 @@ export function LecturersView() {
           l.guestDepartmentIds &&
           l.guestDepartmentIds.length > 0
       )
-    if (isBk262Timetable)
-      return lecturers.filter((l) =>
-        timetableTeacherKeys.has(teacherKey(l.name))
+    // Người có lớp trong lịch HOẶC đã được gán vào sheet này — không được
+    // làm mất người thuộc tổ (vd. tổ trưởng) chỉ vì chưa có nhóm lớp nào.
+    if (isBk262Timetable && dept)
+      return lecturers.filter(
+        (l) =>
+          timetableTeacherKeys.has(teacherKey(l.name)) ||
+          l.departmentId === dept.id ||
+          l.guestDepartmentIds?.includes(dept.id)
       )
     if (!dept) return lecturers
     return lecturers.filter(
@@ -456,7 +461,7 @@ export function LecturersView() {
                               ? "Chưa có nhóm lớp được phân công trong thời khóa biểu này."
                               : `Tổng KPI từ ${workload?.readyGroups}/${workload?.totalGroups} nhóm được phân công.`}
                             {workload?.inferredGroups
-                              ? `\n${workload.inferredGroups} nhóm dùng loại giảng dạy gợi ý theo mã nhóm.`
+                              ? `\n${workload.inferredGroups} nhóm dùng loại giảng dạy gợi ý theo tên môn.`
                               : ""}
                             {workload?.missing.length
                               ? `\nChưa tính đủ: ${workload.missing.join(", ")}.`
