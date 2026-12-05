@@ -44,10 +44,14 @@ describe("excelSerialToISODate", () => {
     expect(excelSerialToISODate(46181)).toBe("2026-06-08")
     const viaLocalDate = new Date(1899, 11, 30)
     viaLocalDate.setDate(viaLocalDate.getDate() + 46181)
-    // Cách sai: cùng một serial nhưng đi qua Date địa phương rồi toISOString
-    expect(viaLocalDate.toISOString().slice(0, 10)).not.toBe(
-      excelSerialToISODate(46181)
-    )
+    // Cách sai: cùng một serial nhưng đi qua Date địa phương rồi toISOString.
+    // Chỉ lệch ngày khi máy ở múi giờ phía đông UTC (vd. VN, UTC+7); trên máy
+    // UTC như GitHub Actions hai cách trùng nhau nên không so được.
+    if (viaLocalDate.getTimezoneOffset() < 0) {
+      expect(viaLocalDate.toISOString().slice(0, 10)).not.toBe(
+        excelSerialToISODate(46181)
+      )
+    }
   })
 
   it("nhận cả chuỗi ngày sẵn có", () => {
