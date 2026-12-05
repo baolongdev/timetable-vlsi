@@ -4,6 +4,7 @@ import {
   calculateGroupWorkload,
   calculateLecturerWorkload,
   suggestComponentType,
+  suggestProgramType,
 } from "@/lib/teaching-workload"
 import type { ImportedSection } from "@/types/import"
 
@@ -44,6 +45,22 @@ describe("suggestComponentType", () => {
   })
 })
 
+describe("suggestProgramType", () => {
+  it("môn mã 5xxx trở lên là sau đại học", () => {
+    expect(suggestProgramType("CO5075")).toBe("graduate")
+    expect(suggestProgramType("CO6013")).toBe("graduate")
+  })
+
+  it("môn mã 1xxx–4xxx là đại học", () => {
+    expect(suggestProgramType("CO1023")).toBe("undergraduate")
+    expect(suggestProgramType("CO4031")).toBe("undergraduate")
+  })
+
+  it("mã không đọc được → mặc định đại học", () => {
+    expect(suggestProgramType("")).toBe("undergraduate")
+  })
+})
+
 describe("calculateGroupWorkload", () => {
   it("LT: ví dụ kiểm chứng trong FORMULA_ANALYSIS — T=30, N=74, K=1.5 → 51.375", () => {
     const r = calculateGroupWorkload([section({ language: "TA" })], {
@@ -53,17 +70,40 @@ describe("calculateGroupWorkload", () => {
     expect(r.hours).toBeCloseTo(51.375, 6)
   })
 
-  it("LT tiếng Việt phải chọn ĐH/SĐH, không tự đoán hệ số", () => {
+  it("LT tiếng Việt chưa chọn CTĐT → dùng gợi ý ĐH và đánh dấu là gợi ý", () => {
     const r = calculateGroupWorkload([section()], { componentType: "LT" })
-    expect(r.hours).toBeNull()
-    expect(r.missing).toContain("chưa xác định ĐH/SĐH")
-
-    const ug = calculateGroupWorkload([section()], {
-      componentType: "LT",
-      programType: "undergraduate",
-    })
     // 30 × 1 + 30 × 34 / 160
-    expect(ug.hours).toBeCloseTo(36.375, 6)
+    expect(r.hours).toBeCloseTo(36.375, 6)
+    expect(r.programType).toBe("undergraduate")
+    expect(r.inferredProgram).toBe(true)
+  })
+
+  it("LT tiếng Việt môn cao học (CO5xxx) → gợi ý SĐH, K = 1.5", () => {
+    const r = calculateGroupWorkload(
+      [section({ code: "CO5075", group: "CH01" })],
+      { componentType: "LT" }
+    )
+    expect(r.programType).toBe("graduate")
+    expect(r.hours).toBeCloseTo(51.375, 6)
+  })
+
+  it("CTĐT chọn tay ghi đè gợi ý", () => {
+    const r = calculateGroupWorkload([section()], {
+      componentType: "LT",
+      programType: "graduate",
+    })
+    expect(r.inferredProgram).toBe(false)
+    expect(r.hours).toBeCloseTo(51.375, 6)
+  })
+
+  it("CTĐT không áp cho lớp tiếng Anh hay loại khác LT", () => {
+    const ta = calculateGroupWorkload([section({ language: "TA" })], {
+      componentType: "LT",
+    })
+    expect(ta.programType).toBeNull()
+    expect(ta.inferredProgram).toBe(false)
+    const bt = calculateGroupWorkload([section()], { componentType: "BT" })
+    expect(bt.programType).toBeNull()
   })
 
   it("LT lớp rất đông có thêm phần năng suất", () => {

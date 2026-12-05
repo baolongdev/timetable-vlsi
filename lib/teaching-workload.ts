@@ -9,6 +9,10 @@ export type GroupWorkloadResult = {
   hours: number | null
   componentType: TeachingComponentType | null
   inferredType: boolean
+  /** CTĐT dùng để tính (đã chọn tay hoặc gợi ý); null nếu không cần */
+  programType: TeachingProgramType | null
+  /** CTĐT là gợi ý, chưa được người dùng xác nhận */
+  inferredProgram: boolean
   periods: number | null
   studentCount: number | null
   missing: string[]
@@ -33,7 +37,7 @@ export type LecturerWorkloadResult = CourseWorkloadResult
  * KHÔNG suy từ mã nhóm: ở BK, tiền tố nhóm là hệ đào tạo chứ không phải loại
  * giảng dạy — `L01` là lớp thường, `CC` chất lượng cao, `TN` tài năng, `CH`
  * cao học. Cách cũ (`L…`/`TN…` → thí nghiệm) làm gần như mọi lớp lý thuyết bị
- * tính theo công thức TN. Xem docs/teaching-workload/IMPLEMENTATION_PLAN.md.
+ * tính theo công thức TN. Xem docs/teaching-workload/INPUT_INFERENCE.md.
  */
 export function suggestComponentType(
   courseName: string
@@ -44,6 +48,27 @@ export function suggestComponentType(
   if (/bài tập lớn/.test(name)) return "BTL"
   if (/đồ án/.test(name)) return "DA"
   return "LT"
+}
+
+/**
+ * Gợi ý CTĐT (ĐH / SĐH) khi người dùng chưa chọn — chỉ ảnh hưởng hệ số K của
+ * lớp LT tiếng Việt.
+ *
+ * - Mã môn có khối số bắt đầu từ 5 trở lên (CO5xxx, CO6xxx…) là môn sau đại
+ *   học theo cách đánh mã của BK.
+ * - Còn lại mặc định Đại học.
+ *
+ * Cố ý KHÔNG dùng tiền tố nhóm (kể cả `CH`): quy tắc nghiệp vụ cấm suy hệ số
+ * 1,5 từ group prefix. Hiện mọi nhóm CH đều mang mã môn 5xxx nên không mất gì.
+ *
+ * Đây là suy luận, không phải quy chế: kết quả luôn được đánh dấu "gợi ý" và
+ * người dùng chọn tay ở cột CTĐT sẽ ghi đè. Xem docs/teaching-workload/
+ * INPUT_INFERENCE.md.
+ */
+export function suggestProgramType(courseCode: string): TeachingProgramType {
+  const digits = courseCode.trim().match(/\d{4}/)
+  if (digits && Number(digits[0][0]) >= 5) return "graduate"
+  return "undergraduate"
 }
 
 /** Parse tuần một cách chặt: nhãn rỗng/không đọc được thì không ước lượng T. */
@@ -233,6 +258,8 @@ export function calculateGroupWorkload(
       hours: null,
       componentType: componentType || null,
       inferredType,
+      programType: null,
+      inferredProgram: false,
       periods,
       studentCount,
       missing,
@@ -241,18 +268,27 @@ export function calculateGroupWorkload(
     }
   }
 
+  // CTĐT chỉ quyết định hệ số của LT tiếng Việt; các trường hợp khác bỏ qua
+  const needsProgram = componentType === "LT" && languageValues[0] === "V"
+  const inferredProgram = needsProgram && !assignment.programType
+  const programType = needsProgram
+    ? assignment.programType || suggestProgramType(rows[0]?.code ?? "")
+    : null
+
   const result = numericHours(
     componentType,
     periods,
     studentCount,
     languageValues[0],
-    assignment.programType
+    programType ?? undefined
   )
   if (result.needsProgram) missing.push("chưa xác định ĐH/SĐH")
   return {
     hours: missing.length > 0 ? null : result.hours,
     componentType,
     inferredType,
+    programType,
+    inferredProgram,
     periods,
     studentCount,
     missing,
@@ -288,7 +324,7 @@ export function calculateCourseWorkload(
     }
     total += result.hours
     readyGroups++
-    if (result.inferredType) inferredGroups++
+    if (result.inferredType || result.inferredProgram) inferredGroups++
   }
 
   return {
@@ -353,7 +389,7 @@ export function calculateLecturerWorkload(
     }
     hours += result.hours
     readyGroups++
-    if (result.inferredType) inferredGroups++
+    if (result.inferredType || result.inferredProgram) inferredGroups++
   }
 
   return {

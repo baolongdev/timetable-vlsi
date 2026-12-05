@@ -53,6 +53,7 @@ import { SECTION_LANGUAGE_LABEL, type CourseSection } from "@/types/section"
 import {
   calculateGroupWorkload,
   suggestComponentType,
+  suggestProgramType,
   type TeachingComponentType,
 } from "@/lib/teaching-workload"
 
@@ -455,6 +456,7 @@ export function CourseSectionsDialog({
                       assignment
                     )
                     const suggestedType = suggestComponentType(s.courseName)
+                    const suggestedProgram = suggestProgramType(s.code)
                     return (
                       <TableRow
                         key={`${s.code}-${s.group}`}
@@ -561,12 +563,15 @@ export function CourseSectionsDialog({
                                 >
                                   {groupWorkload.hours === null
                                     ? "Thiếu dữ liệu"
-                                    : `${groupWorkload.hours.toFixed(2)} giờ${groupWorkload.inferredType ? "*" : ""}`}
+                                    : `${groupWorkload.hours.toFixed(2)} giờ${groupWorkload.inferredType || groupWorkload.inferredProgram ? "*" : ""}`}
                                 </TooltipTrigger>
                                 <TooltipContent className="max-w-sm whitespace-pre-line">
                                   {groupWorkload.explanation}
                                   {groupWorkload.inferredType
                                     ? "\nLoại GD đang là gợi ý theo tên môn; hãy xác nhận ở cột Loại GD."
+                                    : ""}
+                                  {groupWorkload.inferredProgram
+                                    ? `\nCTĐT đang là gợi ý (${groupWorkload.programType === "graduate" ? "SĐH" : "ĐH"}) theo mã môn; hãy xác nhận ở cột CTĐT.`
                                     : ""}
                                   {groupWorkload.ruleVersion ===
                                   "262-estimated-from-261"
@@ -627,7 +632,10 @@ export function CourseSectionsDialog({
                                   {groupWorkload.componentType === "LT" &&
                                   s.language === "V" ? (
                                     <Select
-                                      items={PROGRAM_TYPE_ITEMS}
+                                      items={{
+                                        ...PROGRAM_TYPE_ITEMS,
+                                        [UNSET]: `Gợi ý ${suggestedProgram === "graduate" ? "SĐH" : "ĐH"}`,
+                                      }}
                                       value={assignment.programType || UNSET}
                                       onValueChange={(value) =>
                                         onAssign!(key, {
@@ -647,7 +655,10 @@ export function CourseSectionsDialog({
                                       </SelectTrigger>
                                       <SelectContent>
                                         <SelectItem value={UNSET}>
-                                          Chọn CTĐT
+                                          Gợi ý{" "}
+                                          {suggestedProgram === "graduate"
+                                            ? "Sau đại học"
+                                            : "Đại học"}
                                         </SelectItem>
                                         <SelectItem value="undergraduate">
                                           Đại học

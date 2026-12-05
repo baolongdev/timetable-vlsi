@@ -461,7 +461,7 @@ export function LecturersView() {
                               ? "Chưa có nhóm lớp được phân công trong thời khóa biểu này."
                               : `Tổng KPI từ ${workload?.readyGroups}/${workload?.totalGroups} nhóm được phân công.`}
                             {workload?.inferredGroups
-                              ? `\n${workload.inferredGroups} nhóm dùng loại giảng dạy gợi ý theo tên môn.`
+                              ? `\n${workload.inferredGroups} nhóm dùng giá trị gợi ý (Loại GD theo tên môn, CTĐT theo mã môn) — xác nhận trong trang Môn học.`
                               : ""}
                             {workload?.missing.length
                               ? `\nChưa tính đủ: ${workload.missing.join(", ")}.`
