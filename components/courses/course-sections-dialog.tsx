@@ -7,10 +7,13 @@ import {
   ArrowUp,
   ChevronsUpDown,
   Clock,
+  Eye,
+  EyeOff,
   MapPin,
 } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
 import {
   Tooltip,
   TooltipContent,
@@ -52,6 +55,39 @@ import {
   suggestComponentType,
   type TeachingComponentType,
 } from "@/lib/teaching-workload"
+
+/** Nhớ lựa chọn ẩn/hiện cột Loại GD + CTĐT theo từng máy */
+const KPI_INPUTS_STORAGE_KEY = "course-sections-show-kpi-inputs"
+
+function readShowKpiInputs(): boolean {
+  if (typeof window === "undefined") return true
+  try {
+    return window.localStorage.getItem(KPI_INPUTS_STORAGE_KEY) !== "0"
+  } catch {
+    return true
+  }
+}
+
+/** Giá trị "chưa chọn" của Select — Base UI cần một value khác rỗng */
+const UNSET = "__unset__"
+
+/**
+ * Nhãn hiển thị trên nút Select. Thiếu `items` thì Base UI in ra value thô
+ * (vd. "__unset__") thay vì nhãn của mục đang chọn.
+ */
+const COMPONENT_TYPE_ITEMS: Record<string, string> = {
+  LT: "LT",
+  BT: "BT",
+  TN: "TN",
+  BTL: "BTL",
+  DA: "ĐA",
+}
+
+const PROGRAM_TYPE_ITEMS: Record<string, string> = {
+  [UNSET]: "Chọn",
+  undergraduate: "ĐH",
+  graduate: "SĐH",
+}
 
 type CourseSectionsDialogProps = {
   open: boolean
@@ -150,6 +186,17 @@ export function CourseSectionsDialog({
   filterDepartmentId,
 }: CourseSectionsDialogProps) {
   const [sorts, setSorts] = React.useState<SortState[]>([])
+  const [showKpiInputs, setShowKpiInputs] = React.useState(readShowKpiInputs)
+
+  const toggleKpiInputs = () => {
+    const next = !showKpiInputs
+    setShowKpiInputs(next)
+    try {
+      window.localStorage.setItem(KPI_INPUTS_STORAGE_KEY, next ? "1" : "0")
+    } catch {
+      // Bộ nhớ trình duyệt bị chặn — chỉ giữ trong phiên
+    }
+  }
 
   /**
    * Reset sắp xếp khi chuyển sang môn khác — điều chỉnh state ngay trong
@@ -261,6 +308,23 @@ export function CourseSectionsDialog({
                   {conflictCount} nhóm trùng lịch
                 </Badge>
               ) : null}
+              {assignable && sections.length > 0 ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="ml-auto h-7 gap-1.5 text-xs"
+                  onClick={toggleKpiInputs}
+                  title="Loại GD và CTĐT chỉ dùng để tính KPI dự kiến"
+                >
+                  {showKpiInputs ? (
+                    <EyeOff className="size-3.5" />
+                  ) : (
+                    <Eye className="size-3.5" />
+                  )}
+                  {showKpiInputs ? "Ẩn Loại GD, CTĐT" : "Hiện Loại GD, CTĐT"}
+                </Button>
+              ) : null}
             </DialogDescription>
           </DialogHeader>
 
@@ -278,7 +342,11 @@ export function CourseSectionsDialog({
               <Table
                 containerClassName="overflow-visible"
                 className={cn(
-                  assignable ? "min-w-[1420px]" : "min-w-[640px]",
+                  !assignable
+                    ? "min-w-[640px]"
+                    : showKpiInputs
+                      ? "min-w-[1240px]"
+                      : "min-w-[1020px]",
                   "border-separate border-spacing-0",
                   "[&_td]:py-2 [&_td:first-child]:pl-3 [&_th:first-child]:pl-3",
                   "[&_td:last-child]:pr-3 [&_th:last-child]:pr-3"
@@ -337,27 +405,34 @@ export function CourseSectionsDialog({
                       onSort={toggleSort}
                       className="w-[60px]"
                     />
+                    {/*
+                      Cột quan trọng (CB giảng dạy, KPI) đứng ngay sau NN để
+                      không bị đẩy ra khỏi khung nhìn; hai cột nhập liệu cho
+                      KPI (Loại GD, CTĐT) dồn về cuối bảng.
+                    */}
                     {assignable ? (
                       <>
-                        <TableHead className="sticky top-0 z-20 w-[130px] border-b bg-background">
-                          Loại GD
-                        </TableHead>
-                        <TableHead className="sticky top-0 z-20 w-[120px] border-b bg-background">
-                          CTĐT
-                        </TableHead>
-                        <TableHead className="sticky top-0 z-20 w-[150px] border-b bg-background text-right">
+                        <SortableHead
+                          label="CB giảng dạy"
+                          sortKey="teacher"
+                          sorts={sorts}
+                          onSort={toggleSort}
+                          className="w-[200px]"
+                        />
+                        <TableHead className="sticky top-0 z-20 w-[110px] border-b bg-background text-right">
                           KPI dự kiến
                         </TableHead>
+                        {showKpiInputs ? (
+                          <>
+                            <TableHead className="sticky top-0 z-20 w-[110px] border-b bg-background">
+                              Loại GD
+                            </TableHead>
+                            <TableHead className="sticky top-0 z-20 w-[110px] border-b bg-background">
+                              CTĐT
+                            </TableHead>
+                          </>
+                        ) : null}
                       </>
-                    ) : null}
-                    {assignable ? (
-                      <SortableHead
-                        label="CB giảng dạy"
-                        sortKey="teacher"
-                        sorts={sorts}
-                        onSort={toggleSort}
-                        className="w-[200px]"
-                      />
                     ) : null}
                   </TableRow>
                 </TableHeader>
@@ -379,7 +454,7 @@ export function CourseSectionsDialog({
                       })),
                       assignment
                     )
-                    const suggestedType = suggestComponentType(s.group)
+                    const suggestedType = suggestComponentType(s.courseName)
                     return (
                       <TableRow
                         key={`${s.code}-${s.group}`}
@@ -465,77 +540,17 @@ export function CourseSectionsDialog({
                         {assignable ? (
                           <>
                             <TableCell>
-                              <Select
-                                value={assignment.componentType || "__unset__"}
+                              <LecturerPicker
+                                value={getAssignment!(s).teacher ?? null}
                                 onValueChange={(value) =>
                                   onAssign!(key, {
-                                    componentType:
-                                      value === "__unset__"
-                                        ? ""
-                                        : (value as TeachingComponentType),
+                                    teacher: value ?? undefined,
                                   })
                                 }
-                              >
-                                <SelectTrigger className="w-[120px]">
-                                  <SelectValue placeholder="Chọn loại GD" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                  <SelectItem value="__unset__">
-                                    {suggestedType
-                                      ? `Gợi ý ${suggestedType}`
-                                      : "Chưa chọn"}
-                                  </SelectItem>
-                                  {(
-                                    [
-                                      ["LT", "Lý thuyết"],
-                                      ["BT", "Bài tập"],
-                                      ["TN", "Thí nghiệm"],
-                                      ["BTL", "Bài tập lớn"],
-                                      ["DA", "Đồ án"],
-                                    ] as const
-                                  ).map(([value, label]) => (
-                                    <SelectItem key={value} value={value}>
-                                      {value} · {label}
-                                    </SelectItem>
-                                  ))}
-                                </SelectContent>
-                              </Select>
-                            </TableCell>
-                            <TableCell>
-                              {groupWorkload.componentType === "LT" &&
-                              s.language === "V" ? (
-                                <Select
-                                  value={assignment.programType || "__unset__"}
-                                  onValueChange={(value) =>
-                                    onAssign!(key, {
-                                      programType:
-                                        value === "__unset__"
-                                          ? ""
-                                          : (value as
-                                              "undergraduate" | "graduate"),
-                                    })
-                                  }
-                                >
-                                  <SelectTrigger className="w-[110px]">
-                                    <SelectValue placeholder="ĐH / SĐH" />
-                                  </SelectTrigger>
-                                  <SelectContent>
-                                    <SelectItem value="__unset__">
-                                      Chọn CTĐT
-                                    </SelectItem>
-                                    <SelectItem value="undergraduate">
-                                      Đại học
-                                    </SelectItem>
-                                    <SelectItem value="graduate">
-                                      Sau đại học
-                                    </SelectItem>
-                                  </SelectContent>
-                                </Select>
-                              ) : (
-                                <span className="text-xs text-muted-foreground">
-                                  —
-                                </span>
-                              )}
+                                placeholder="Chọn CB giảng dạy…"
+                                disabledValues={getConflictingLecturers?.(s)}
+                                filterDepartmentId={filterDepartmentId}
+                              />
                             </TableCell>
                             <TableCell className="text-right">
                               <Tooltip>
@@ -551,7 +566,7 @@ export function CourseSectionsDialog({
                                 <TooltipContent className="max-w-sm whitespace-pre-line">
                                   {groupWorkload.explanation}
                                   {groupWorkload.inferredType
-                                    ? "\nLoại GD đang là gợi ý theo mã nhóm; hãy xác nhận ở cột Loại GD."
+                                    ? "\nLoại GD đang là gợi ý theo tên môn; hãy xác nhận ở cột Loại GD."
                                     : ""}
                                   {groupWorkload.ruleVersion ===
                                   "262-estimated-from-261"
@@ -560,22 +575,97 @@ export function CourseSectionsDialog({
                                 </TooltipContent>
                               </Tooltip>
                             </TableCell>
+                            {showKpiInputs ? (
+                              <>
+                                <TableCell>
+                                  <Select
+                                    items={{
+                                      ...COMPONENT_TYPE_ITEMS,
+                                      [UNSET]: suggestedType
+                                        ? `Gợi ý ${suggestedType}`
+                                        : "Chưa chọn",
+                                    }}
+                                    value={assignment.componentType || UNSET}
+                                    onValueChange={(value) =>
+                                      onAssign!(key, {
+                                        componentType:
+                                          !value || value === UNSET
+                                            ? ""
+                                            : (value as TeachingComponentType),
+                                      })
+                                    }
+                                  >
+                                    <SelectTrigger
+                                      size="sm"
+                                      className="w-[100px] text-xs"
+                                    >
+                                      <SelectValue placeholder="Loại GD" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                      <SelectItem value={UNSET}>
+                                        {suggestedType
+                                          ? `Gợi ý ${suggestedType}`
+                                          : "Chưa chọn"}
+                                      </SelectItem>
+                                      {(
+                                        [
+                                          ["LT", "Lý thuyết"],
+                                          ["BT", "Bài tập"],
+                                          ["TN", "Thí nghiệm"],
+                                          ["BTL", "Bài tập lớn"],
+                                          ["DA", "Đồ án"],
+                                        ] as const
+                                      ).map(([value, label]) => (
+                                        <SelectItem key={value} value={value}>
+                                          {value} · {label}
+                                        </SelectItem>
+                                      ))}
+                                    </SelectContent>
+                                  </Select>
+                                </TableCell>
+                                <TableCell>
+                                  {groupWorkload.componentType === "LT" &&
+                                  s.language === "V" ? (
+                                    <Select
+                                      items={PROGRAM_TYPE_ITEMS}
+                                      value={assignment.programType || UNSET}
+                                      onValueChange={(value) =>
+                                        onAssign!(key, {
+                                          programType:
+                                            !value || value === UNSET
+                                              ? ""
+                                              : (value as
+                                                  "undergraduate" | "graduate"),
+                                        })
+                                      }
+                                    >
+                                      <SelectTrigger
+                                        size="sm"
+                                        className="w-[100px] text-xs"
+                                      >
+                                        <SelectValue placeholder="ĐH / SĐH" />
+                                      </SelectTrigger>
+                                      <SelectContent>
+                                        <SelectItem value={UNSET}>
+                                          Chọn CTĐT
+                                        </SelectItem>
+                                        <SelectItem value="undergraduate">
+                                          Đại học
+                                        </SelectItem>
+                                        <SelectItem value="graduate">
+                                          Sau đại học
+                                        </SelectItem>
+                                      </SelectContent>
+                                    </Select>
+                                  ) : (
+                                    <span className="text-xs text-muted-foreground">
+                                      —
+                                    </span>
+                                  )}
+                                </TableCell>
+                              </>
+                            ) : null}
                           </>
-                        ) : null}
-                        {assignable ? (
-                          <TableCell>
-                            <LecturerPicker
-                              value={getAssignment!(s).teacher ?? null}
-                              onValueChange={(value) =>
-                                onAssign!(key, {
-                                  teacher: value ?? undefined,
-                                })
-                              }
-                              placeholder="Chọn CB giảng dạy…"
-                              disabledValues={getConflictingLecturers?.(s)}
-                              filterDepartmentId={filterDepartmentId}
-                            />
-                          </TableCell>
                         ) : null}
                       </TableRow>
                     )
