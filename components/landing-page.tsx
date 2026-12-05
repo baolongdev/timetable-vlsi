@@ -11,10 +11,9 @@ import {
   GraduationCap,
 } from "lucide-react"
 import { useTheme } from "next-themes"
-import { useEffect, useState } from "react"
-
 import { ThemeToggle } from "@/components/theme-toggle"
 import { Button } from "@/components/ui/button"
+import { useIsMounted } from "@/hooks/use-is-mounted"
 
 const PixelBlast = dynamic(
   () => import("@/components/pixel-blast/PixelBlast"),
@@ -58,8 +57,7 @@ const features = [
 
 export default function LandingPage() {
   const { resolvedTheme } = useTheme()
-  const [mounted, setMounted] = useState(false)
-  useEffect(() => setMounted(true), [])
+  const mounted = useIsMounted()
   const isDark = mounted && resolvedTheme === "dark"
   const pixelColor = isDark ? "#c4b5fd" : "#6d28d9"
   return (

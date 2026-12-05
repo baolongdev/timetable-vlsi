@@ -69,11 +69,29 @@ import { cn } from "@/lib/utils"
 import { slugifyVi } from "@/lib/vi-text"
 import type { Schedule, TimetableFilters } from "@/types/timetable"
 
+/** Tham chiếu cố định để không làm useMemo phụ thuộc tính lại mỗi render */
+const NO_HIDDEN_COURSES: string[] = []
+
+const hiddenCoursesKey = (deptId: string) =>
+  `timetable-hidden-courses:${deptId}`
+
+function readHiddenCourses(deptId: string | null): string[] {
+  if (!deptId || typeof window === "undefined") return []
+  try {
+    const saved = window.localStorage.getItem(hiddenCoursesKey(deptId))
+    const parsed: unknown = saved ? JSON.parse(saved) : []
+    return Array.isArray(parsed)
+      ? parsed.filter((value): value is string => typeof value === "string")
+      : []
+  } catch {
+    return []
+  }
+}
+
 export function TimetableView() {
   const [filters, setFilters] = React.useState<TimetableFilters>(
     defaultTimetableFilters
   )
-  const [hiddenCourses, setHiddenCourses] = React.useState<string[]>([])
   /** Chỉ giữ id — object schedule luôn được suy ra từ dữ liệu mới nhất */
   const [selectedId, setSelectedId] = React.useState<string | null>(null)
   const [dialogOpen, setDialogOpen] = React.useState(false)
@@ -113,32 +131,26 @@ export function TimetableView() {
     [departments, deptParam]
   )
 
-  React.useEffect(() => {
-    if (!dept) {
-      setHiddenCourses([])
-      return
-    }
-    try {
-      const saved = window.localStorage.getItem(
-        `timetable-hidden-courses:${dept.id}`
-      )
-      const parsed: unknown = saved ? JSON.parse(saved) : []
-      setHiddenCourses(
-        Array.isArray(parsed)
-          ? parsed.filter((value): value is string => typeof value === "string")
-          : []
-      )
-    } catch {
-      setHiddenCourses([])
-    }
-  }, [dept?.id])
+  // Môn bị ẩn lưu riêng theo từng khoa. Nạp lại ngay trong lúc render khi
+  // đổi khoa (thay vì useEffect) để không có khung hình nào dùng nhầm danh
+  // sách môn ẩn của khoa trước.
+  const deptId = dept?.id ?? null
+  const [hiddenState, setHiddenState] = React.useState<{
+    deptId: string | null
+    courses: string[]
+  }>({ deptId: null, courses: [] })
+  if (hiddenState.deptId !== deptId) {
+    setHiddenState({ deptId, courses: readHiddenCourses(deptId) })
+  }
+  const hiddenCourses =
+    hiddenState.deptId === deptId ? hiddenState.courses : NO_HIDDEN_COURSES
 
   const updateHiddenCourses = (next: string[]) => {
-    setHiddenCourses(next)
+    setHiddenState({ deptId, courses: next })
     if (!dept) return
     try {
       window.localStorage.setItem(
-        `timetable-hidden-courses:${dept.id}`,
+        hiddenCoursesKey(dept.id),
         JSON.stringify(next)
       )
     } catch {

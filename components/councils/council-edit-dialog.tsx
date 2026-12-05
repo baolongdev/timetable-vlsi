@@ -43,14 +43,18 @@ export function CouncilEditDialog({
   const [date, setDate] = React.useState(council.date)
   const [startTime, setStartTime] = React.useState(council.startTime)
 
-  React.useEffect(() => {
-    if (open) {
+  // Nạp lại giá trị mới nhất mỗi lần mở dialog. Làm trong handler thay vì
+  // useEffect: tránh render thừa, và không ghi đè chỗ đang sửa dở khi vòng
+  // đồng bộ kéo về bản `council` mới trong lúc dialog còn mở.
+  const handleOpenChange = (next: boolean) => {
+    if (next) {
       setCampus(council.campus)
       setRoom(council.room)
       setDate(council.date)
       setStartTime(council.startTime)
     }
-  }, [open, council])
+    setOpen(next)
+  }
 
   const hasChanges =
     campus !== council.campus ||
@@ -69,7 +73,7 @@ export function CouncilEditDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogTrigger
         render={
           <Button

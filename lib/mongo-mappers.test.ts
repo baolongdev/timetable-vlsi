@@ -38,6 +38,7 @@ const FULL_LECTURER: Lecturer = {
 
 const FULL_DEPARTMENT: Department = {
   id: "ktmt",
+  routeAliases: ["ky-thuat-may-tinh"],
   name: "KTMT",
   fileName: "phancong-2026.xlsx",
   uploadedAt: 1_700_000_000_000,
@@ -188,6 +189,7 @@ describe("department mapper", () => {
         "fileName",
         "id",
         "name",
+        "routeAliases",
         "sections",
         "updatedAt",
         "uploadedAt",
