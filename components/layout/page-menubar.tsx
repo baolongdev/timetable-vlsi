@@ -7,6 +7,7 @@ import {
   Building2,
   Download,
   FileImage,
+  FileSpreadsheet,
   FileText,
   GraduationCap,
   Loader2,
@@ -45,6 +46,8 @@ type PageMenubarProps = {
     onExport: () => void
     onExportImage?: () => void
     onExportPdf?: () => void
+    /** File Excel phân công theo mẫu của Khoa (mọi khoa / tổ) */
+    onExportExcel?: () => void
     exporting?: boolean
   }
   /** Conflict badge slot (inserted between menubar and utilities) */
@@ -202,6 +205,21 @@ export function PageMenubar({
                   </span>
                 </div>
               </MenubarItem>
+              {exportMenu.onExportExcel ? (
+                <MenubarItem
+                  className="gap-2"
+                  disabled={exportMenu.exporting}
+                  onClick={exportMenu.onExportExcel}
+                >
+                  <FileSpreadsheet className="size-4" />
+                  <div className="flex flex-col">
+                    <span>Excel phân công (.xlsx)</span>
+                    <span className="text-[11px] text-muted-foreground">
+                      Theo mẫu của Khoa — mọi tổ, kèm MSCB và CB giảng dạy
+                    </span>
+                  </div>
+                </MenubarItem>
+              ) : null}
               {exportMenu.onExportImage || exportMenu.onExportPdf ? (
                 <MenubarSeparator />
               ) : null}

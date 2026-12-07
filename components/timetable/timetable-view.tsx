@@ -59,6 +59,7 @@ import {
   getUniqueRooms,
 } from "@/lib/schedule-filters"
 import { departmentStore, useDepartments } from "@/lib/department-store"
+import { useLecturers } from "@/lib/lecturer-store"
 import {
   assignedTeacherOf,
   buildDeptSchedules,
@@ -111,6 +112,8 @@ export function TimetableView() {
   }, [])
 
   const { departments, hydrated } = useDepartments()
+  // Danh sách giảng viên đầy đủ — để điền MSCB khi xuất Excel
+  const { lecturers: lecturerRoster } = useLecturers()
   const router = useRouter()
   const params = useParams<{ dept?: string }>()
   const deptParam = params.dept ?? null
@@ -328,6 +331,29 @@ export function TimetableView() {
 
   const [exporting, setExporting] = React.useState(false)
 
+  /** Xuất file phân công theo mẫu của Khoa — mọi khoa / tổ đang có */
+  const runExcelExport = async () => {
+    if (exporting || departments.length === 0) return
+    setExporting(true)
+    try {
+      // Import lười — thư viện xlsx chỉ tải khi bấm xuất
+      const mod = await import("@/lib/export-assignment-xlsx")
+      const stamp = new Date().toISOString().slice(0, 10).replaceAll("-", "")
+      const fileName = `PhancongGD_ToCM_${stamp}.xlsx`
+      mod.downloadAssignmentWorkbook(departments, lecturerRoster, fileName)
+      const { rows, assigned } = mod.summarizeExport(departments)
+      appToast.success(
+        "Đã tải file Excel phân công",
+        `${fileName} · ${departments.length} sheet · ${assigned}/${rows} dòng đã phân công`
+      )
+    } catch (e) {
+      console.error("[export-assignment-xlsx]", e)
+      appToast.error("Xuất file Excel thất bại", "Thử lại sau giây lát.")
+    } finally {
+      setExporting(false)
+    }
+  }
+
   const runVisualExport = async (kind: "image" | "pdf") => {
     const node = gridRef.current?.getExportNode()
     if (!node || exporting) return
@@ -374,6 +400,7 @@ export function TimetableView() {
           onExport={handleExport}
           onExportImage={() => void runVisualExport("image")}
           onExportPdf={() => void runVisualExport("pdf")}
+          onExportExcel={() => void runExcelExport()}
           exporting={exporting}
           departmentName={dept?.name}
           departments={departments}
