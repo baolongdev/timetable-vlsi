@@ -52,6 +52,8 @@ export type CalendarEvent = {
   /** Ngày buổi đầu / buổi cuối, YYYY-MM-DD — để hiển thị */
   firstDate: string
   lastDate: string
+  /** Nhóm lớp gốc — để dựng nội dung email */
+  section: CalendarSection
 }
 
 // ── Ngày tháng ───────────────────────────────────────────────────────────
@@ -170,6 +172,7 @@ export function sectionToEvent(
     occurrences: weeks.length,
     firstDate: isoDate(dateOf(first)),
     lastDate: isoDate(dateOf(last)),
+    section: s,
   }
 }
 

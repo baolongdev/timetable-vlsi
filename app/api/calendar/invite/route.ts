@@ -1,13 +1,9 @@
 import { NextRequest, NextResponse } from "next/server"
 
 import { guardRead, guardWrite } from "@/lib/api-guard"
-import {
-  buildIcs,
-  isMonday,
-  sectionsToEvents,
-  type CalendarEvent,
-} from "@/lib/calendar-ics"
+import { buildIcs, isMonday, sectionsToEvents } from "@/lib/calendar-ics"
 import { getClientIp, hashClientIp } from "@/lib/client-ip"
+import { buildInviteEmail } from "@/lib/invite-email"
 import { isPlausibleEmail, sectionsForLecturer } from "@/lib/lecturer-calendar"
 import { mailConfigured, mailSender, sendInvite } from "@/lib/mailer"
 import { loadAllDepartments, loadAllLecturers } from "@/lib/mongo"
@@ -19,24 +15,6 @@ export const maxDuration = 60
 /** Tối đa số lượt gửi (mỗi lượt = một giảng viên) / IP / 10 phút */
 const SEND_LIMIT = 40
 const SEND_WINDOW_MS = 10 * 60_000
-
-const DAY_LABEL: Record<number, string> = {
-  2: "Thứ 2",
-  3: "Thứ 3",
-  4: "Thứ 4",
-  5: "Thứ 5",
-  6: "Thứ 6",
-  7: "Thứ 7",
-  8: "Chủ nhật",
-}
-
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-}
 
 /** GET — đã cấu hình gửi mail chưa (để giao diện báo trước) */
 export async function GET(request: NextRequest) {
@@ -145,7 +123,7 @@ export async function POST(request: NextRequest) {
       try {
         await sendInvite({
           to: attendee,
-          ...inviteContent(event, dept.name, lecturer.name),
+          ...buildInviteEmail(event, lecturer.name),
           ics: buildIcs([event], { method: "REQUEST", organizer, attendee }),
         })
         sent++
@@ -164,33 +142,4 @@ export async function POST(request: NextRequest) {
     console.error("[api/calendar/invite POST]", e)
     return NextResponse.json({ error: "server_error" }, { status: 502 })
   }
-}
-
-function inviteContent(
-  e: CalendarEvent,
-  deptName: string,
-  lecturerName: string
-): { subject: string; text: string; html: string } {
-  const startHour = Number(e.start.slice(9, 11))
-  const endHour = Number(e.end.slice(9, 11))
-  const weekday = new Date(`${e.firstDate}T00:00:00Z`).getUTCDay()
-  const dayLabel = DAY_LABEL[weekday === 0 ? 8 : weekday + 1] ?? ""
-  const time = `${String(startHour).padStart(2, "0")}:00–${String(endHour).padStart(2, "0")}:00`
-  const subject = `Lịch dạy: ${e.summary} — ${dayLabel} ${time}`
-  const lines = [
-    `Kính gửi ${lecturerName},`,
-    "",
-    `Đây là lời mời lịch cho buổi dạy ${e.summary} (${deptName}).`,
-    `Thời gian: ${dayLabel}, ${time}, từ ${e.firstDate} đến ${e.lastDate} (${e.occurrences} buổi).`,
-    `Phòng: ${e.location || "—"}`,
-    "",
-    "Bấm «Có» (Accept) trong email này để thêm buổi dạy vào lịch của thầy/cô.",
-    "Khi phân công thay đổi, hệ thống sẽ gửi bản cập nhật thay cho lịch cũ.",
-    "",
-    e.description,
-  ]
-  const html = `<div style="font-family:system-ui,sans-serif;font-size:14px;line-height:1.5">${lines
-    .map((l) => (l ? escapeHtml(l).replace(/\n/g, "<br>") : "<br>"))
-    .join("<br>")}</div>`
-  return { subject, text: lines.join("\n"), html }
 }
