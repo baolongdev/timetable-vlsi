@@ -5,6 +5,7 @@ import {
   ArrowRightLeft,
   BookOpen,
   Building2,
+  CalendarPlus,
   Download,
   FileImage,
   FileSpreadsheet,
@@ -48,6 +49,8 @@ type PageMenubarProps = {
     onExportPdf?: () => void
     /** File Excel phân công theo mẫu của Khoa (mọi khoa / tổ) */
     onExportExcel?: () => void
+    /** Mở dialog gửi lời mời lịch dạy cho giảng viên */
+    onSendCalendar?: () => void
     exporting?: boolean
   }
   /** Conflict badge slot (inserted between menubar and utilities) */
@@ -219,6 +222,23 @@ export function PageMenubar({
                     </span>
                   </div>
                 </MenubarItem>
+              ) : null}
+              {exportMenu.onSendCalendar ? (
+                <>
+                  <MenubarSeparator />
+                  <MenubarItem
+                    className="gap-2"
+                    onClick={exportMenu.onSendCalendar}
+                  >
+                    <CalendarPlus className="size-4" />
+                    <div className="flex flex-col">
+                      <span>Gửi lịch cho giảng viên</span>
+                      <span className="text-[11px] text-muted-foreground">
+                        Lời mời Google Calendar / Outlook qua email
+                      </span>
+                    </div>
+                  </MenubarItem>
+                </>
               ) : null}
               {exportMenu.onExportImage || exportMenu.onExportPdf ? (
                 <MenubarSeparator />

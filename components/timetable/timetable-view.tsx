@@ -60,6 +60,7 @@ import {
 } from "@/lib/schedule-filters"
 import { departmentStore, useDepartments } from "@/lib/department-store"
 import { useLecturers } from "@/lib/lecturer-store"
+import { CalendarInviteDialog } from "@/components/timetable/calendar-invite-dialog"
 import {
   assignedTeacherOf,
   buildDeptSchedules,
@@ -330,6 +331,7 @@ export function TimetableView() {
   }
 
   const [exporting, setExporting] = React.useState(false)
+  const [calendarOpen, setCalendarOpen] = React.useState(false)
 
   /** Xuất file phân công theo mẫu của Khoa — mọi khoa / tổ đang có */
   const runExcelExport = async () => {
@@ -401,11 +403,18 @@ export function TimetableView() {
           onExportImage={() => void runVisualExport("image")}
           onExportPdf={() => void runVisualExport("pdf")}
           onExportExcel={() => void runExcelExport()}
+          onSendCalendar={dept ? () => setCalendarOpen(true) : undefined}
           exporting={exporting}
           departmentName={dept?.name}
           departments={departments}
           currentDeptId={dept?.id}
           conflictSlot={<ConflictDrawer index={conflictIndex} />}
+        />
+        <CalendarInviteDialog
+          open={calendarOpen}
+          onOpenChange={setCalendarOpen}
+          dept={dept}
+          roster={lecturerRoster}
         />
 
         <TimetableToolbar

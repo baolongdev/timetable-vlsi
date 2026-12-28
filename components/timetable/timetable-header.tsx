@@ -10,6 +10,7 @@ type TimetableHeaderProps = {
   onExportImage?: () => void
   onExportPdf?: () => void
   onExportExcel?: () => void
+  onSendCalendar?: () => void
   exporting?: boolean
   departmentName?: string
   departments?: { id: string; name: string }[]
@@ -23,6 +24,7 @@ export function TimetableHeader({
   onExportImage,
   onExportPdf,
   onExportExcel,
+  onSendCalendar,
   exporting = false,
   departmentName,
   departments = [],
@@ -78,6 +80,7 @@ export function TimetableHeader({
           onExportImage,
           onExportPdf,
           onExportExcel,
+          onSendCalendar,
           exporting,
         }}
         conflictSlot={conflictSlot}
