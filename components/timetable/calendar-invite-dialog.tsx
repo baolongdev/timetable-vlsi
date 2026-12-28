@@ -49,21 +49,6 @@ function readSavedStart(): string {
   }
 }
 
-type SendMode = "schedule" | "invites"
-
-const MODE_OPTIONS: { value: SendMode; label: string; hint: string }[] = [
-  {
-    value: "schedule",
-    label: "1 email thời khóa biểu",
-    hint: "Bảng TKB đầy đủ + nút Thêm vào Google Calendar / Tải .ics, kèm file .ics đính kèm. Đăng ký qua nút Google thì lịch tự cập nhật khi đổi phân công.",
-  },
-  {
-    value: "invites",
-    label: "Lời mời từng buổi",
-    hint: "Mỗi nhóm lớp một email lời mời có nút Có / Không ngay trong Gmail, Outlook.",
-  },
-]
-
 type MailStatus = { configured: boolean; from: string | null }
 
 type RowResult =
@@ -77,6 +62,7 @@ const ERROR_TEXT: Record<string, string> = {
   semester_start_not_monday: "Ngày bắt đầu phải là thứ Hai",
   rate_limited: "Gửi quá nhiều — đợi vài phút",
   not_found: "Không tìm thấy khoa / giảng viên trên server",
+  already_sent_recently: "Vừa gửi cho người này — đợi 10 phút",
   send_failed: "Gửi mail thất bại",
   mongo_not_configured: "Server chưa kết nối cơ sở dữ liệu",
 }
@@ -108,7 +94,6 @@ export function CalendarInviteDialog({
   const [excluded, setExcluded] = React.useState<Set<string>>(new Set())
   const [results, setResults] = React.useState<Record<string, RowResult>>({})
   const [sending, setSending] = React.useState(false)
-  const [mode, setMode] = React.useState<SendMode>("schedule")
 
   React.useEffect(() => {
     if (!open) return
@@ -137,6 +122,10 @@ export function CalendarInviteDialog({
   const selected = teachers.filter(
     (t) => canEmail(t) && !excluded.has(t.lecturer!.id)
   )
+  /** Bỏ người đã gửi thành công trong lần mở dialog này — tránh gửi trùng */
+  const pending = selected.filter(
+    (t) => results[t.lecturer!.id]?.state !== "sent"
+  )
   const eventCount = (t: DepartmentTeacher) =>
     startValid
       ? sectionsToEvents(
@@ -145,10 +134,6 @@ export function CalendarInviteDialog({
           t.lecturer?.staffId || t.lecturer?.id || t.name
         ).events.length
       : t.sections.length
-  const totalEmails =
-    mode === "schedule"
-      ? selected.length
-      : selected.reduce((sum, t) => sum + eventCount(t), 0)
   const missingEmail = teachers.filter((t) => !canEmail(t)).length
 
   const updateStart = (value: string) => {
@@ -186,10 +171,10 @@ export function CalendarInviteDialog({
   }
 
   const sendAll = async () => {
-    if (!dept || sending || selected.length === 0) return
+    if (!dept || sending || pending.length === 0) return
     setSending(true)
     let okCount = 0
-    for (const t of selected) {
+    for (const t of pending) {
       const id = t.lecturer!.id
       setResults((prev) => ({ ...prev, [id]: { state: "sending" } }))
       try {
@@ -200,7 +185,6 @@ export function CalendarInviteDialog({
             deptId: dept.id,
             lecturerId: id,
             semesterStart,
-            mode,
           }),
         })
         const data = (await res.json().catch(() => ({}))) as {
@@ -241,7 +225,7 @@ export function CalendarInviteDialog({
     if (okCount > 0) {
       appToast.success(
         "Đã gửi lời mời lịch",
-        `${okCount}/${selected.length} giảng viên`
+        `${okCount}/${pending.length} giảng viên · mỗi người 1 email`
       )
     }
   }
@@ -261,29 +245,6 @@ export function CalendarInviteDialog({
               không tạo bản trùng.
             </DialogDescription>
           </DialogHeader>
-
-          <div className="flex flex-col gap-1.5">
-            <Label>Kiểu gửi</Label>
-            <div className="flex flex-wrap gap-1.5" role="radiogroup">
-              {MODE_OPTIONS.map((o) => (
-                <Button
-                  key={o.value}
-                  type="button"
-                  size="sm"
-                  role="radio"
-                  aria-checked={mode === o.value}
-                  variant={mode === o.value ? "default" : "outline"}
-                  disabled={sending}
-                  onClick={() => setMode(o.value)}
-                >
-                  {o.label}
-                </Button>
-              ))}
-            </div>
-            <p className="text-xs text-muted-foreground">
-              {MODE_OPTIONS.find((o) => o.value === mode)?.hint}
-            </p>
-          </div>
 
           <div className="flex flex-wrap items-end gap-3">
             <div className="flex flex-col gap-1.5">
@@ -396,7 +357,8 @@ export function CalendarInviteDialog({
           <DialogFooter className="shrink-0 flex-row items-center justify-between gap-2 sm:justify-between">
             <span className="text-xs text-muted-foreground">
               {mailStatus?.from ? `Gửi từ ${mailStatus.from} · ` : ""}
-              {selected.length} người · {totalEmails} email
+              {pending.length} người · {pending.length} email (mỗi người 1
+              email)
             </span>
             <Button
               type="button"
@@ -404,7 +366,7 @@ export function CalendarInviteDialog({
               disabled={
                 !startValid ||
                 sending ||
-                selected.length === 0 ||
+                pending.length === 0 ||
                 mailStatus?.configured === false
               }
               className="gap-1.5"

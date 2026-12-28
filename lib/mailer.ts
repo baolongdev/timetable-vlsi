@@ -71,37 +71,6 @@ function getTransport(c: MailConfig): Transporter {
   return g.__vlsiMailer.transport
 }
 
-export type InviteMail = {
-  to: { name: string; email: string }
-  subject: string
-  text: string
-  html: string
-  /** Nội dung .ics với METHOD:REQUEST */
-  ics: string
-}
-
-/**
- * Gửi một lời mời lịch. `icalEvent` khiến nodemailer đặt phần
- * text/calendar; method=REQUEST đúng chỗ Gmail / Outlook cần để hiện nút
- * Có / Không / Có thể ngay trong mail.
- */
-export async function sendInvite(mail: InviteMail): Promise<void> {
-  const c = readConfig()
-  if (!c) throw new Error("mail_not_configured")
-  await getTransport(c).sendMail({
-    from: { name: c.fromName, address: c.from },
-    to: { name: mail.to.name, address: mail.to.email },
-    subject: mail.subject,
-    text: mail.text,
-    html: mail.html,
-    icalEvent: {
-      method: "REQUEST",
-      filename: "invite.ics",
-      content: mail.ics,
-    },
-  })
-}
-
 export type ScheduleMail = {
   to: { name: string; email: string }
   subject: string

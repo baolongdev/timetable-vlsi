@@ -2,24 +2,23 @@
 
 Trang **Thời khóa biểu** của một khoa / tổ → **Xuất** → **Gửi lịch cho giảng viên**.
 
-## Hai kiểu gửi
+## Email gửi đi
 
-- **1 email thời khóa biểu** (mặc định): mỗi giảng viên nhận một email có bảng TKB cả học kỳ (sắp theo thứ, tiết), hai nút **Thêm vào Google Calendar** và **Tải file .ics**, kèm file `.ics` đính kèm.
+- Mỗi giảng viên nhận một email có bảng TKB cả học kỳ (sắp theo thứ, tiết), hai nút **Thêm vào Google Calendar** và **Tải file .ics**, kèm file `.ics` đính kèm.
   - *Thêm vào Google Calendar* = đăng ký lịch theo link (`webcal://…/api/calendar/ics`). Google tải lại vài giờ một lần nên lịch **tự cập nhật** khi đổi phân công / phòng, kể cả khi bị gỡ khỏi nhóm lớp.
   - *Tải file .ics* / file đính kèm = nhập một lần (Google Calendar → Cài đặt → Nhập và xuất → Nhập; Outlook / iPhone mở file là thêm).
   - Link được ký HMAC bằng `CALENDAR_LINK_SECRET` — không đoán được link của người khác; đổi khóa thì mọi link cũ hết hiệu lực. Thiếu khóa thì email không có nút, chỉ có file đính kèm.
-- **Lời mời từng buổi**: như phần dưới — mỗi nhóm lớp một email có nút Có / Không.
+- **Không gửi mỗi môn / mỗi buổi một email.** Mỗi lần bấm gửi, mỗi giảng viên nhận đúng 1 email. Server chặn gửi lại cho cùng người trong 10 phút, và dialog bỏ qua người đã gửi thành công.
 
-## Cách hoạt động (lời mời từng buổi)
+## Chi tiết lịch
 
-- Mỗi buổi dạy (một dòng nhóm lớp: môn + nhóm + thứ + tiết) được gửi thành **một email lời mời lịch** chuẩn iCalendar (`METHOD:REQUEST`).
-- Gmail và Outlook hiện nút **Có / Không / Có thể** ngay trong email. Bấm **Có** là buổi dạy vào lịch. Gmail thường tự thêm lời mời vào lịch ở trạng thái "chưa trả lời" ngay khi nhận mail.
+- Mỗi nhóm lớp (môn + nhóm + thứ + tiết) là một sự kiện trong file `.ics` (`METHOD:PUBLISH`).
 - Sự kiện lặp hằng tuần từ tuần đầu tới tuần cuối và **bỏ các tuần nghỉ** theo lịch tuần trong file Excel (`RRULE` + `EXDATE`). Múi giờ là `Asia/Ho_Chi_Minh`.
 - Giờ học theo quy ước của lưới thời khóa biểu trong app: tiết *p* bắt đầu lúc (*p*+5):00, mỗi tiết 1 giờ.
-- **Gửi lại = cập nhật.** UID của mỗi buổi cố định theo khoa + môn + nhóm + thứ + tiết + MSCB, còn `SEQUENCE` tăng theo thời gian. Khi đổi phòng hay lịch tuần rồi gửi lại, lịch của giảng viên được cập nhật chứ không sinh bản trùng.
-- Không cấu hình mail vẫn dùng được nút **tải .ics** cho từng người. Đó là file `METHOD:PUBLISH`, nhập thủ công vào Google Calendar (Cài đặt → Nhập).
+- **Nhập lại = cập nhật.** UID của mỗi sự kiện cố định theo khoa + môn + nhóm + thứ + tiết + MSCB, nên nhập lại file mới thì Google cập nhật chứ không sinh bản trùng.
+- Không cấu hình mail vẫn dùng được nút **tải .ics** cho từng người trong dialog.
 
-Mã nguồn: `lib/calendar-ics.ts` (dựng iCalendar), `lib/lecturer-calendar.ts` (gom buổi dạy theo giảng viên), `lib/mailer.ts` (SMTP), `app/api/calendar/invite/route.ts`, `components/timetable/calendar-invite-dialog.tsx`.
+Mã nguồn: `lib/calendar-ics.ts` (dựng iCalendar), `lib/lecturer-calendar.ts` (gom buổi dạy theo giảng viên), `lib/invite-email.ts` (nội dung email), `lib/calendar-link.ts` (link ký số), `lib/mailer.ts` (SMTP), `app/api/calendar/invite/route.ts`, `app/api/calendar/ics/route.ts`, `components/timetable/calendar-invite-dialog.tsx`.
 
 ## Trước khi gửi
 
@@ -62,10 +61,10 @@ Cần **tên miền riêng** đã xác thực DNS (SPF/DKIM) để gửi tới �
 ## Bảo vệ
 
 - Route chỉ nhận **khoa + giảng viên**. Địa chỉ email luôn lấy từ cơ sở dữ liệu, nên route không thể bị dùng để gửi mail tới địa chỉ tùy ý.
-- Giới hạn 40 lượt gửi (mỗi lượt = một giảng viên) mỗi IP mỗi 10 phút, cộng với giới hạn ghi chung của API.
+- Giới hạn 40 email mỗi IP mỗi 10 phút, và 1 email cho mỗi giảng viên mỗi 10 phút, cộng với giới hạn ghi chung của API. Giới hạn nằm trong bộ nhớ từng máy chủ Vercel, nên là lớp chặn bấm nhầm, không tuyệt đối.
 - App hiện không có đăng nhập. Ai mở được trang đều bấm gửi được, nhưng chỉ tới email giảng viên đã lưu.
 
 ## Chưa làm
 
-- **Hủy lịch khi đổi phân công**: người cũ vẫn giữ sự kiện cũ. Cần gửi `METHOD:CANCEL` cho người bị gỡ.
-- **Theo dõi ai đã bấm Có**: phản hồi (`METHOD:REPLY`) đi về hộp thư `MAIL_FROM`. Muốn hiện trạng thái trong app thì cần một hộp thư nhận và xử lý tự động, ví dụ Cloudflare Email Routing + Worker trên tên miền riêng.
+- **Lịch đã nhập bằng file .ics** không tự đổi khi Khoa đổi phân công — cần gửi lại và nhập lại. Lịch đăng ký qua nút *Thêm vào Google Calendar* thì tự cập nhật.
+- Không theo dõi được ai đã thêm lịch.
