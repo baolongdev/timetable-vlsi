@@ -101,3 +101,33 @@ export async function sendInvite(mail: InviteMail): Promise<void> {
     },
   })
 }
+
+export type ScheduleMail = {
+  to: { name: string; email: string }
+  subject: string
+  text: string
+  html: string
+  /** File .ics METHOD:PUBLISH đính kèm */
+  ics: string
+  icsFilename: string
+}
+
+/** Email tổng hợp thời khóa biểu, kèm file .ics để nhập lịch */
+export async function sendSchedule(mail: ScheduleMail): Promise<void> {
+  const c = readConfig()
+  if (!c) throw new Error("mail_not_configured")
+  await getTransport(c).sendMail({
+    from: { name: c.fromName, address: c.from },
+    to: { name: mail.to.name, address: mail.to.email },
+    subject: mail.subject,
+    text: mail.text,
+    html: mail.html,
+    attachments: [
+      {
+        filename: mail.icsFilename,
+        content: mail.ics,
+        contentType: "text/calendar; charset=utf-8; method=PUBLISH",
+      },
+    ],
+  })
+}

@@ -162,7 +162,11 @@ describe("lecturer mapper", () => {
         phone: l.phone,
       })
 
-    const local: Lecturer = { ...FULL_LECTURER, email: undefined, phone: undefined }
+    const local: Lecturer = {
+      ...FULL_LECTURER,
+      email: undefined,
+      phone: undefined,
+    }
     const roundTripped = docToLecturer({
       ...lecturerToDoc(local, 1),
       // Đúng như Mongo trả về

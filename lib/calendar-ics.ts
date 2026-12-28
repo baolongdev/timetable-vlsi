@@ -261,6 +261,8 @@ export type IcsOptions = {
    */
   sequence?: number
   now?: Date
+  /** Tên lịch khi nhập / đăng ký (X-WR-CALNAME) */
+  calendarName?: string
 }
 
 function eventLines(e: CalendarEvent, opts: IcsOptions, now: Date): string[] {
@@ -308,6 +310,14 @@ export function buildIcs(events: CalendarEvent[], opts: IcsOptions): string {
     `PRODID:${PRODID}`,
     "CALSCALE:GREGORIAN",
     `METHOD:${opts.method}`,
+    ...(opts.calendarName
+      ? [
+          `X-WR-CALNAME:${escapeText(opts.calendarName)}`,
+          `X-WR-TIMEZONE:${CALENDAR_TZID}`,
+          "REFRESH-INTERVAL;VALUE=DURATION:PT12H",
+          "X-PUBLISHED-TTL:PT12H",
+        ]
+      : []),
     ...VTIMEZONE,
     ...events.flatMap((e) => eventLines(e, opts, now)),
     "END:VCALENDAR",

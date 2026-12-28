@@ -49,6 +49,21 @@ function readSavedStart(): string {
   }
 }
 
+type SendMode = "schedule" | "invites"
+
+const MODE_OPTIONS: { value: SendMode; label: string; hint: string }[] = [
+  {
+    value: "schedule",
+    label: "1 email thời khóa biểu",
+    hint: "Bảng TKB đầy đủ + nút Thêm vào Google Calendar / Tải .ics, kèm file .ics đính kèm. Đăng ký qua nút Google thì lịch tự cập nhật khi đổi phân công.",
+  },
+  {
+    value: "invites",
+    label: "Lời mời từng buổi",
+    hint: "Mỗi nhóm lớp một email lời mời có nút Có / Không ngay trong Gmail, Outlook.",
+  },
+]
+
 type MailStatus = { configured: boolean; from: string | null }
 
 type RowResult =
@@ -62,6 +77,7 @@ const ERROR_TEXT: Record<string, string> = {
   semester_start_not_monday: "Ngày bắt đầu phải là thứ Hai",
   rate_limited: "Gửi quá nhiều — đợi vài phút",
   not_found: "Không tìm thấy khoa / giảng viên trên server",
+  send_failed: "Gửi mail thất bại",
   mongo_not_configured: "Server chưa kết nối cơ sở dữ liệu",
 }
 
@@ -92,6 +108,7 @@ export function CalendarInviteDialog({
   const [excluded, setExcluded] = React.useState<Set<string>>(new Set())
   const [results, setResults] = React.useState<Record<string, RowResult>>({})
   const [sending, setSending] = React.useState(false)
+  const [mode, setMode] = React.useState<SendMode>("schedule")
 
   React.useEffect(() => {
     if (!open) return
@@ -128,7 +145,10 @@ export function CalendarInviteDialog({
           t.lecturer?.staffId || t.lecturer?.id || t.name
         ).events.length
       : t.sections.length
-  const totalEmails = selected.reduce((sum, t) => sum + eventCount(t), 0)
+  const totalEmails =
+    mode === "schedule"
+      ? selected.length
+      : selected.reduce((sum, t) => sum + eventCount(t), 0)
   const missingEmail = teachers.filter((t) => !canEmail(t)).length
 
   const updateStart = (value: string) => {
@@ -180,6 +200,7 @@ export function CalendarInviteDialog({
             deptId: dept.id,
             lecturerId: id,
             semesterStart,
+            mode,
           }),
         })
         const data = (await res.json().catch(() => ({}))) as {
@@ -235,12 +256,34 @@ export function CalendarInviteDialog({
               Gửi lịch dạy cho giảng viên
             </DialogTitle>
             <DialogDescription>
-              Mỗi buổi dạy được gửi thành một lời mời lịch. Giảng viên bấm{" "}
-              <strong>Có</strong> trong email là buổi dạy vào Google Calendar /
-              Outlook, lặp hằng tuần và bỏ đúng các tuần nghỉ. Gửi lại sẽ cập
-              nhật lịch cũ, không tạo bản trùng.
+              Gửi thời khóa biểu học kỳ cho từng giảng viên qua email. Lịch lặp
+              hằng tuần và bỏ đúng các tuần nghỉ; gửi lại sẽ cập nhật lịch cũ,
+              không tạo bản trùng.
             </DialogDescription>
           </DialogHeader>
+
+          <div className="flex flex-col gap-1.5">
+            <Label>Kiểu gửi</Label>
+            <div className="flex flex-wrap gap-1.5" role="radiogroup">
+              {MODE_OPTIONS.map((o) => (
+                <Button
+                  key={o.value}
+                  type="button"
+                  size="sm"
+                  role="radio"
+                  aria-checked={mode === o.value}
+                  variant={mode === o.value ? "default" : "outline"}
+                  disabled={sending}
+                  onClick={() => setMode(o.value)}
+                >
+                  {o.label}
+                </Button>
+              ))}
+            </div>
+            <p className="text-xs text-muted-foreground">
+              {MODE_OPTIONS.find((o) => o.value === mode)?.hint}
+            </p>
+          </div>
 
           <div className="flex flex-wrap items-end gap-3">
             <div className="flex flex-col gap-1.5">
@@ -406,7 +449,7 @@ function RowStatus({ result }: { result?: RowResult }) {
       <CheckCircle2 className="size-4" />
       {result.failed
         ? `${result.sent} gửi, ${result.failed} lỗi`
-        : `Đã gửi ${result.sent}`}
+        : `Đã gửi ${result.sent} email`}
     </span>
   )
 }

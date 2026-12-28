@@ -3,11 +3,18 @@ import { NextRequest, NextResponse } from "next/server"
 import { guardRead, guardWrite } from "@/lib/api-guard"
 import { buildIcs, isMonday, sectionsToEvents } from "@/lib/calendar-ics"
 import { getClientIp, hashClientIp } from "@/lib/client-ip"
-import { buildInviteEmail } from "@/lib/invite-email"
+import { calendarFileUrl, googleSubscribeUrl } from "@/lib/calendar-link"
+import { buildInviteEmail, buildScheduleEmail } from "@/lib/invite-email"
 import { isPlausibleEmail, sectionsForLecturer } from "@/lib/lecturer-calendar"
-import { mailConfigured, mailSender, sendInvite } from "@/lib/mailer"
+import {
+  mailConfigured,
+  mailSender,
+  sendInvite,
+  sendSchedule,
+} from "@/lib/mailer"
 import { loadAllDepartments, loadAllLecturers } from "@/lib/mongo"
 import { rateLimit } from "@/lib/rate-limit"
+import { slugifyVi } from "@/lib/vi-text"
 
 /** Gửi tuần tự từng lời mời — một giảng viên có thể tới ~20 buổi */
 export const maxDuration = 60
@@ -32,10 +39,14 @@ type Body = {
   lecturerId?: unknown
   semesterStart?: unknown
   dryRun?: unknown
+  /** "schedule" (mặc định) = 1 email tổng hợp; "invites" = mỗi buổi 1 lời mời */
+  mode?: unknown
 }
 
 /**
- * POST — gửi lời mời lịch cho MỘT giảng viên, mỗi buổi học một email.
+ * POST — gửi lịch dạy cho MỘT giảng viên: mặc định một email tổng hợp
+ * (bảng thời khóa biểu + nút Thêm vào Google Calendar / Tải .ics + file
+ * đính kèm); mode "invites" = mỗi buổi một lời mời có nút Có / Không.
  *
  * Người gọi chỉ chọn khoa + giảng viên; địa chỉ email luôn lấy từ DB, không
  * bao giờ nhận từ request — route này không thể bị dùng để gửi mail tới địa
@@ -56,6 +67,7 @@ export async function POST(request: NextRequest) {
   const semesterStart =
     typeof body.semesterStart === "string" ? body.semesterStart : ""
   const dryRun = body.dryRun === true
+  const mode = body.mode === "invites" ? "invites" : "schedule"
   if (!deptId || !lecturerId) {
     return NextResponse.json({ error: "invalid_body" }, { status: 400 })
   }
@@ -115,8 +127,51 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    const organizer = mailSender()!
     const attendee = { name: lecturer.name, email: lecturer.email }
+
+    if (mode === "schedule") {
+      const linkParams = {
+        deptId: dept.id,
+        lecturerId: lecturer.id,
+        semesterStart,
+      }
+      const fileUrl = calendarFileUrl(request.nextUrl.origin, linkParams)
+      const icsFilename = `lich-day-${slugifyVi(lecturer.name, "giang-vien")}.ics`
+      try {
+        await sendSchedule({
+          to: attendee,
+          ...buildScheduleEmail({
+            events,
+            lecturerName: lecturer.name,
+            deptName: dept.name,
+            links: {
+              download: fileUrl ? `${fileUrl}&dl=1` : null,
+              google: fileUrl ? googleSubscribeUrl(fileUrl) : null,
+            },
+          }),
+          ics: buildIcs(events, {
+            method: "PUBLISH",
+            calendarName: `Lịch dạy ${dept.name} — ${lecturer.name}`,
+          }),
+          icsFilename,
+        })
+      } catch (e) {
+        console.error("[api/calendar/invite] schedule", lecturer.id, e)
+        return NextResponse.json(
+          { error: "send_failed", ...summary },
+          { status: 502 }
+        )
+      }
+      return NextResponse.json({
+        ok: true,
+        mode,
+        sent: 1,
+        failed: [],
+        ...summary,
+      })
+    }
+
+    const organizer = mailSender()!
     let sent = 0
     const failed: string[] = []
     for (const event of events) {

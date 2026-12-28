@@ -2,7 +2,15 @@
 
 Trang **Thời khóa biểu** của một khoa / tổ → **Xuất** → **Gửi lịch cho giảng viên**.
 
-## Cách hoạt động
+## Hai kiểu gửi
+
+- **1 email thời khóa biểu** (mặc định): mỗi giảng viên nhận một email có bảng TKB cả học kỳ (sắp theo thứ, tiết), hai nút **Thêm vào Google Calendar** và **Tải file .ics**, kèm file `.ics` đính kèm.
+  - *Thêm vào Google Calendar* = đăng ký lịch theo link (`webcal://…/api/calendar/ics`). Google tải lại vài giờ một lần nên lịch **tự cập nhật** khi đổi phân công / phòng, kể cả khi bị gỡ khỏi nhóm lớp.
+  - *Tải file .ics* / file đính kèm = nhập một lần (Google Calendar → Cài đặt → Nhập và xuất → Nhập; Outlook / iPhone mở file là thêm).
+  - Link được ký HMAC bằng `CALENDAR_LINK_SECRET` — không đoán được link của người khác; đổi khóa thì mọi link cũ hết hiệu lực. Thiếu khóa thì email không có nút, chỉ có file đính kèm.
+- **Lời mời từng buổi**: như phần dưới — mỗi nhóm lớp một email có nút Có / Không.
+
+## Cách hoạt động (lời mời từng buổi)
 
 - Mỗi buổi dạy (một dòng nhóm lớp: môn + nhóm + thứ + tiết) được gửi thành **một email lời mời lịch** chuẩn iCalendar (`METHOD:REQUEST`).
 - Gmail và Outlook hiện nút **Có / Không / Có thể** ngay trong email. Bấm **Có** là buổi dạy vào lịch. Gmail thường tự thêm lời mời vào lịch ở trạng thái "chưa trả lời" ngay khi nhận mail.

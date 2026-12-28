@@ -66,16 +66,19 @@ describe("findCouncilConflicts", () => {
   })
 
   it("một người kiêm hai vai trong cùng hội đồng không phải trùng", () => {
-    const c = council({ member: KHUE, topics: [
-      {
-        code: "T1",
-        title: "x",
-        supervisors: [],
-        students: [],
-        reviewer: KHUE, // vừa Uỷ viên vừa Phản biện
-        language: "Tiếng Việt",
-      },
-    ] })
+    const c = council({
+      member: KHUE,
+      topics: [
+        {
+          code: "T1",
+          title: "x",
+          supervisors: [],
+          students: [],
+          reviewer: KHUE, // vừa Uỷ viên vừa Phản biện
+          language: "Tiếng Việt",
+        },
+      ],
+    })
     const idx = findCouncilConflicts([c])
     expect(idx.conflicts).toHaveLength(0)
   })
@@ -144,10 +147,28 @@ describe("findCouncilConflicts", () => {
     const idx = findCouncilConflicts([
       // cặp cảnh báo (cùng cơ sở)
       council({ room: "W1", campus: "Cơ sở 1", chair: HOAI }),
-      council({ room: "W2", campus: "Cơ sở 1", chair: HOAI, secretary: BINH, member: BINH }),
+      council({
+        room: "W2",
+        campus: "Cơ sở 1",
+        chair: HOAI,
+        secretary: BINH,
+        member: BINH,
+      }),
       // cặp nặng (khác cơ sở) cho người khác
-      council({ room: "E1", campus: "Cơ sở 1", chair: VAN, secretary: KHUE, member: KHUE }),
-      council({ room: "E2", campus: "Cơ sở 2", chair: KHUE, secretary: BINH, member: BINH }),
+      council({
+        room: "E1",
+        campus: "Cơ sở 1",
+        chair: VAN,
+        secretary: KHUE,
+        member: KHUE,
+      }),
+      council({
+        room: "E2",
+        campus: "Cơ sở 2",
+        chair: KHUE,
+        secretary: BINH,
+        member: BINH,
+      }),
     ])
     expect(idx.conflicts.length).toBeGreaterThan(1)
     expect(idx.conflicts[0].severity).toBe("error")
@@ -225,7 +246,12 @@ describe("findCouncilConflicts", () => {
         },
       ],
     })
-    const b = council({ room: "R2", chair: BINH, secretary: KHUE, member: KHUE })
+    const b = council({
+      room: "R2",
+      chair: BINH,
+      secretary: KHUE,
+      member: KHUE,
+    })
     const idx = findCouncilConflicts([a, b])
     expect(idx.byStaffId.has(BINH.staffId)).toBe(true)
   })
@@ -305,7 +331,12 @@ describe("councilsForStaff", () => {
   it("trả về mọi hội đồng của một người kèm vai trò, sắp theo ngày giờ", () => {
     const later = council({ id: "l", date: "2026-06-10", chair: KHUE })
     const earlier = council({ id: "e", date: "2026-06-08", member: KHUE })
-    const none = council({ id: "n", chair: BINH, secretary: BINH, member: BINH })
+    const none = council({
+      id: "n",
+      chair: BINH,
+      secretary: BINH,
+      member: BINH,
+    })
     const rows = councilsForStaff([later, none, earlier], KHUE.staffId)
     expect(rows.map((r) => r.council.id)).toEqual(["e", "l"])
     expect(rows[0].roles).toEqual(["Uỷ viên"])

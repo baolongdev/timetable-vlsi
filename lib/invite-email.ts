@@ -187,3 +187,168 @@ export function buildInviteEmail(
 
   return { subject, text, html }
 }
+
+// ── Email tổng hợp: cả thời khóa biểu của một giảng viên ─────────────────
+
+export type ScheduleLinks = {
+  /** URL tải file .ics */
+  download: string | null
+  /** URL "Thêm vào Google Calendar" (đăng ký theo link) */
+  google: string | null
+}
+
+function button(href: string, label: string, primary: boolean): string {
+  const bg = primary ? COLOR.brand : "#ffffff"
+  const fg = primary ? "#ffffff" : COLOR.brand
+  return `<a href="${escapeHtml(href)}" target="_blank" style="display:inline-block;margin:4px 6px 4px 0;padding:11px 18px;border-radius:8px;border:1px solid ${COLOR.brand};background:${bg};color:${fg};font-size:14px;font-weight:600;text-decoration:none;">${escapeHtml(label)}</a>`
+}
+
+/** Sắp theo thứ rồi tiết bắt đầu */
+function sortEvents(events: CalendarEvent[]): CalendarEvent[] {
+  return [...events].sort(
+    (a, b) =>
+      a.section.day - b.section.day ||
+      a.section.startPeriod - b.section.startPeriod ||
+      a.section.code.localeCompare(b.section.code)
+  )
+}
+
+export function buildScheduleEmail(input: {
+  events: CalendarEvent[]
+  lecturerName: string
+  deptName: string
+  links: ScheduleLinks
+}): InviteEmail {
+  const { lecturerName, deptName, links } = input
+  const events = sortEvents(input.events)
+  const total = events.reduce((n, e) => n + e.occurrences, 0)
+  const first = events.map((e) => e.firstDate).sort()[0]
+  const last = events
+    .map((e) => e.lastDate)
+    .sort()
+    .at(-1)
+  const span = first && last ? `${viDate(first)} → ${viDate(last)}` : ""
+  const subject = `Thời khóa biểu giảng dạy ${deptName} — ${lecturerName} (${events.length} nhóm lớp)`
+
+  const textRows = events.map((e) => {
+    const s = e.section
+    const { day, time, periods } = inviteTiming(e)
+    return `  • ${day} ${time} (${periods}) — ${s.code} ${s.courseName}, nhóm ${s.group}, phòng ${s.room || "—"}, tuần ${s.weeksLabel}`
+  })
+  const text = [
+    `Kính gửi thầy/cô ${lecturerName},`,
+    "",
+    `Khoa / tổ ${deptName} gửi thầy/cô thời khóa biểu giảng dạy học kỳ này: ${events.length} nhóm lớp, ${total} buổi${span ? `, ${span}` : ""}.`,
+    "",
+    ...textRows,
+    "",
+    links.google
+      ? `Thêm vào Google Calendar (tự cập nhật khi đổi phân công): ${links.google}`
+      : "",
+    links.download ? `Tải file .ics: ${links.download}` : "",
+    "File lich-day.ics đính kèm cũng nhập được vào Google Calendar (Cài đặt → Nhập và xuất → Nhập) hoặc Outlook.",
+    "",
+    "Trân trọng,",
+    "Giáo vụ — Timetable VLSI",
+  ]
+    .filter((l, i, a) => l !== "" || a[i - 1] !== "")
+    .join("\n")
+
+  let lastDay = -1
+  const tableRows = events
+    .map((e) => {
+      const s = e.section
+      const { day, time, periods } = inviteTiming(e)
+      const newDay = s.day !== lastDay
+      lastDay = s.day
+      const cell = `padding:10px 8px;border-top:1px solid ${COLOR.border};vertical-align:top;`
+      return `
+                <tr>
+                  <td style="${cell}width:72px;font-size:13px;font-weight:700;color:${COLOR.brand};">${newDay ? escapeHtml(day) : ""}</td>
+                  <td style="${cell}width:96px;font-size:13px;color:${COLOR.text};white-space:nowrap;"><strong>${escapeHtml(time)}</strong><br><span style="color:${COLOR.muted};">${escapeHtml(periods)}</span></td>
+                  <td style="${cell}font-size:13px;color:${COLOR.text};"><strong>${escapeHtml(s.code)}</strong> · ${escapeHtml(s.courseName)}<br><span style="color:${COLOR.muted};">Nhóm ${escapeHtml(s.group)}${s.capacity ? ` · ${s.capacity} SV` : ""} · tuần ${escapeHtml(s.weeksLabel)}</span></td>
+                  <td style="${cell}width:64px;font-size:13px;font-weight:600;color:${COLOR.text};white-space:nowrap;">${escapeHtml(s.room || "—")}</td>
+                </tr>`
+    })
+    .join("")
+
+  const buttons = [
+    links.google ? button(links.google, "Thêm vào Google Calendar", true) : "",
+    links.download ? button(links.download, "Tải file .ics", false) : "",
+  ].join("")
+
+  const preheader = `${events.length} nhóm lớp · ${total} buổi${span ? ` · ${span}` : ""}`
+
+  const html = `<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>${escapeHtml(subject)}</title>
+</head>
+<body style="margin:0;padding:0;background:${COLOR.page};">
+  <div style="display:none;max-height:0;overflow:hidden;opacity:0;">${escapeHtml(preheader)}</div>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${COLOR.page};font-family:${FONT};">
+    <tr>
+      <td align="center" style="padding:24px 12px;">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:640px;background:#ffffff;border:1px solid ${COLOR.border};border-radius:12px;overflow:hidden;">
+          <tr>
+            <td style="background:${COLOR.brand};padding:20px 24px;">
+              <div style="font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#bfdbfe;">Thời khóa biểu giảng dạy · ${escapeHtml(deptName)}</div>
+              <div style="margin-top:6px;font-size:20px;line-height:1.3;font-weight:700;color:#ffffff;">${escapeHtml(lecturerName)}</div>
+              <div style="margin-top:4px;font-size:14px;color:#dbeafe;">${events.length} nhóm lớp · ${total} buổi${span ? ` · ${escapeHtml(span)}` : ""}</div>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:20px 24px 4px;font-size:15px;line-height:1.55;color:${COLOR.text};">
+              Kính gửi thầy/cô <strong>${escapeHtml(lecturerName)}</strong>,<br>
+              Khoa / tổ ${escapeHtml(deptName)} gửi thầy/cô thời khóa biểu giảng dạy học kỳ này.
+            </td>
+          </tr>
+          ${
+            buttons
+              ? `<tr>
+            <td style="padding:12px 24px 4px;">${buttons}</td>
+          </tr>`
+              : ""
+          }
+          <tr>
+            <td style="padding:12px 16px 8px;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+                <tr>
+                  <td style="padding:6px 8px;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:${COLOR.muted};">Thứ</td>
+                  <td style="padding:6px 8px;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:${COLOR.muted};">Giờ</td>
+                  <td style="padding:6px 8px;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:${COLOR.muted};">Môn · nhóm</td>
+                  <td style="padding:6px 8px;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:${COLOR.muted};">Phòng</td>
+                </tr>${tableRows}
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:8px 24px 24px;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${COLOR.warnSoft};border-radius:10px;">
+                <tr>
+                  <td style="padding:14px 16px;font-size:13px;line-height:1.6;color:${COLOR.text};">
+                    ${links.google ? `<strong style="color:${COLOR.warn};">Thêm vào Google Calendar</strong>: lịch được đăng ký theo link nên <strong>tự cập nhật</strong> khi Khoa đổi phân công / phòng (Google làm mới vài giờ một lần).<br>` : ""}
+                    <strong style="color:${COLOR.warn};">Tải file .ics</strong> (hoặc file đính kèm): mở Google Calendar → Cài đặt → <em>Nhập và xuất</em> → Nhập; Outlook / iPhone mở file là thêm được. Lịch lặp hằng tuần và đã bỏ các tuần nghỉ.
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:16px 24px;border-top:1px solid ${COLOR.border};font-size:12px;line-height:1.5;color:${COLOR.muted};">
+              Trân trọng,<br>Giáo vụ — Timetable VLSI<br>
+              Email gửi tự động từ hệ thống xếp thời khóa biểu. Có sai sót, thầy/cô vui lòng trả lời email này.
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`
+
+  return { subject, text, html }
+}
