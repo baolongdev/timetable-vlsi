@@ -59,7 +59,9 @@ vi.mock("@/lib/mongo", () => ({
 
 const { POST } = await import("@/app/api/calendar/invite/route")
 
-const post = (lecturerId = "lec-1") =>
+process.env.CALENDAR_SEND_PASSWORD = "dung-mat-khau"
+
+const post = (lecturerId = "lec-1", password = "dung-mat-khau") =>
   POST(
     new NextRequest("https://x.test/api/calendar/invite", {
       method: "POST",
@@ -71,6 +73,7 @@ const post = (lecturerId = "lec-1") =>
         deptId: "ktmt",
         lecturerId,
         semesterStart: "2027-01-11",
+        password,
         // Kiểu cũ — phải bị bỏ qua, không được gửi mỗi môn một mail
         mode: "invites",
       }),
@@ -79,6 +82,13 @@ const post = (lecturerId = "lec-1") =>
 
 describe("POST /api/calendar/invite", () => {
   beforeEach(() => sendSchedule.mockClear())
+
+  it("rejects a wrong password without sending", async () => {
+    const res = await post("lec-1", "sai")
+    expect(res.status).toBe(401)
+    expect((await res.json()).error).toBe("wrong_password")
+    expect(sendSchedule).not.toHaveBeenCalled()
+  })
 
   it("sends exactly ONE email containing every class", async () => {
     const res = await post()

@@ -14,6 +14,6 @@ export default defineConfig({
   resolve: { tsconfigPaths: true },
   test: {
     environment: "node",
-    include: ["{lib,components,data,hooks}/**/*.test.ts"],
+    include: ["{app,lib,components,data,hooks}/**/*.test.ts"],
   },
 })

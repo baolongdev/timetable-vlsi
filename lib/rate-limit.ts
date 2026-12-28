@@ -31,11 +31,13 @@ export type RateLimitResult = {
  * @param key     Định danh người gọi (nên là hash IP, không phải IP thô)
  * @param limit   Số request tối đa trong cửa sổ
  * @param windowMs Độ dài cửa sổ
+ * @param opts.peek Chỉ kiểm tra, không tính lần gọi này
  */
 export function rateLimit(
   key: string,
   limit: number,
-  windowMs: number
+  windowMs: number,
+  opts: { peek?: boolean } = {}
 ): RateLimitResult {
   const buckets = getBuckets()
   const now = Date.now()
@@ -55,7 +57,7 @@ export function rateLimit(
     }
   }
 
-  bucket.hits.push(now)
+  if (!opts.peek) bucket.hits.push(now)
   buckets.set(key, bucket)
 
   // Dọn map định kỳ để không phình vô hạn

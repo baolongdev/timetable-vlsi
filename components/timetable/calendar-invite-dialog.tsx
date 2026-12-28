@@ -58,6 +58,7 @@ type RowResult =
 
 const ERROR_TEXT: Record<string, string> = {
   mail_not_configured: "Server chưa cấu hình gửi mail",
+  send_password_not_configured: "Server chưa đặt mật khẩu gửi",
   lecturer_has_no_email: "Giảng viên chưa có email",
   semester_start_not_monday: "Ngày bắt đầu phải là thứ Hai",
   rate_limited: "Gửi quá nhiều — đợi vài phút",
@@ -94,6 +95,8 @@ export function CalendarInviteDialog({
   const [excluded, setExcluded] = React.useState<Set<string>>(new Set())
   const [results, setResults] = React.useState<Record<string, RowResult>>({})
   const [sending, setSending] = React.useState(false)
+  /** Mật khẩu gửi — chỉ giữ trong bộ nhớ, không lưu trình duyệt */
+  const [password, setPassword] = React.useState("")
 
   React.useEffect(() => {
     if (!open) return
@@ -171,7 +174,7 @@ export function CalendarInviteDialog({
   }
 
   const sendAll = async () => {
-    if (!dept || sending || pending.length === 0) return
+    if (!dept || sending || pending.length === 0 || !password.trim()) return
     setSending(true)
     let okCount = 0
     for (const t of pending) {
@@ -184,6 +187,7 @@ export function CalendarInviteDialog({
           body: JSON.stringify({
             deptId: dept.id,
             lecturerId: id,
+            password,
             semesterStart,
           }),
         })
@@ -191,6 +195,22 @@ export function CalendarInviteDialog({
           error?: string
           sent?: number
           failed?: string[]
+        }
+        if (
+          data.error === "wrong_password" ||
+          data.error === "too_many_wrong_passwords"
+        ) {
+          setResults((prev) => {
+            const next = { ...prev }
+            delete next[id]
+            return next
+          })
+          appToast.error(
+            data.error === "wrong_password"
+              ? "Sai mật khẩu gửi"
+              : "Nhập sai quá nhiều lần — đợi 10 phút"
+          )
+          break
         }
         if (!res.ok || data.error) {
           const message =
@@ -354,6 +374,23 @@ export function CalendarInviteDialog({
             )}
           </div>
 
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="send-password">Mật khẩu gửi</Label>
+            <Input
+              id="send-password"
+              type="password"
+              autoComplete="off"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") void sendAll()
+              }}
+              disabled={sending}
+              placeholder="Nhập mật khẩu để gửi email"
+              className="max-w-[260px]"
+            />
+          </div>
+
           <DialogFooter className="shrink-0 flex-row items-center justify-between gap-2 sm:justify-between">
             <span className="text-xs text-muted-foreground">
               {mailStatus?.from ? `Gửi từ ${mailStatus.from} · ` : ""}
@@ -367,6 +404,7 @@ export function CalendarInviteDialog({
                 !startValid ||
                 sending ||
                 pending.length === 0 ||
+                !password.trim() ||
                 mailStatus?.configured === false
               }
               className="gap-1.5"

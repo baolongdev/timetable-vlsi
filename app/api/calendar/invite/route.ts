@@ -9,6 +9,7 @@ import { isPlausibleEmail, sectionsForLecturer } from "@/lib/lecturer-calendar"
 import { mailConfigured, mailSender, sendSchedule } from "@/lib/mailer"
 import { loadAllDepartments, loadAllLecturers } from "@/lib/mongo"
 import { rateLimit } from "@/lib/rate-limit"
+import { checkSendPassword, sendPasswordConfigured } from "@/lib/send-password"
 import { slugifyVi } from "@/lib/vi-text"
 
 /** Gửi tuần tự từng lời mời — một giảng viên có thể tới ~20 buổi */
@@ -24,7 +25,8 @@ export async function GET(request: NextRequest) {
   if (denied) return denied
   const sender = mailSender()
   return NextResponse.json({
-    configured: mailConfigured(),
+    configured: mailConfigured() && sendPasswordConfigured(),
+    passwordRequired: true,
     from: sender?.email ?? null,
   })
 }
@@ -34,6 +36,8 @@ type Body = {
   lecturerId?: unknown
   semesterStart?: unknown
   dryRun?: unknown
+  /** Mật khẩu gửi mail (CALENDAR_SEND_PASSWORD) */
+  password?: unknown
 }
 
 /**
@@ -99,6 +103,27 @@ export async function POST(request: NextRequest) {
         { error: "lecturer_has_no_email", ...summary },
         { status: 422 }
       )
+    }
+    if (!sendPasswordConfigured()) {
+      return NextResponse.json(
+        { error: "send_password_not_configured", ...summary },
+        { status: 503 }
+      )
+    }
+    const ipKey = hashClientIp(getClientIp(request))
+    // Chống dò mật khẩu: tối đa 5 lần sai / IP / 10 phút
+    const tries = rateLimit(`mail-pw:${ipKey}`, 5, SEND_WINDOW_MS, {
+      peek: true,
+    })
+    if (!tries.ok) {
+      return NextResponse.json(
+        { error: "too_many_wrong_passwords", retryAfter: tries.retryAfter },
+        { status: 429, headers: { "Retry-After": String(tries.retryAfter) } }
+      )
+    }
+    if (!checkSendPassword(body.password)) {
+      rateLimit(`mail-pw:${ipKey}`, 5, SEND_WINDOW_MS)
+      return NextResponse.json({ error: "wrong_password" }, { status: 401 })
     }
     if (!mailConfigured()) {
       return NextResponse.json(

@@ -60,9 +60,9 @@ Cần **tên miền riêng** đã xác thực DNS (SPF/DKIM) để gửi tới �
 
 ## Bảo vệ
 
+- **Phải nhập mật khẩu gửi** (biến `CALENDAR_SEND_PASSWORD` trên Vercel) mới gửi được. Chưa đặt biến thì không ai gửi được. Sai 5 lần trong 10 phút từ một IP thì bị khoá tạm. Mật khẩu không được lưu trong trình duyệt.
 - Route chỉ nhận **khoa + giảng viên**. Địa chỉ email luôn lấy từ cơ sở dữ liệu, nên route không thể bị dùng để gửi mail tới địa chỉ tùy ý.
 - Giới hạn 40 email mỗi IP mỗi 10 phút, và 1 email cho mỗi giảng viên mỗi 10 phút, cộng với giới hạn ghi chung của API. Giới hạn nằm trong bộ nhớ từng máy chủ Vercel, nên là lớp chặn bấm nhầm, không tuyệt đối.
-- App hiện không có đăng nhập. Ai mở được trang đều bấm gửi được, nhưng chỉ tới email giảng viên đã lưu.
 
 ## Chưa làm
 
