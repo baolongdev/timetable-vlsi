@@ -16,7 +16,7 @@ Mã nguồn: `lib/calendar-ics.ts` (dựng iCalendar), `lib/lecturer-calendar.ts
 ## Trước khi gửi
 
 1. **Email giảng viên**: điền ở trang **Giảng viên**. Người chưa có email không chọn được.
-2. **Thứ Hai của tuần 1**: chọn trong dialog. Mỗi trình duyệt nhớ giá trị này riêng. Có thể đặt sẵn mặc định bằng biến `NEXT_PUBLIC_SEMESTER_START=YYYY-MM-DD`.
+2. **Thứ Hai của tuần 1**: mặc định 11/01/2027 (HK262 khai giảng theo lịch học vụ 2026–2027 của trường), đặt ở `SEMESTER_START_DATE` trong `data/timetable-constants.ts` hoặc biến `NEXT_PUBLIC_SEMESTER_START`. Có thể đổi trong dialog; mỗi trình duyệt nhớ giá trị riêng.
 3. **Cấu hình SMTP** trên Vercel (bên dưới).
 
 ## Cấu hình gửi mail (biến môi trường trên Vercel)

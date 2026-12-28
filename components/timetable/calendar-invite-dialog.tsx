@@ -25,6 +25,7 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { SEMESTER_START_DATE } from "@/data/timetable-constants"
 import { appToast } from "@/lib/app-toast"
 import { buildIcs, isMonday, sectionsToEvents } from "@/lib/calendar-ics"
 import {
@@ -40,15 +41,11 @@ import type { Lecturer } from "@/types/lecturer"
 const START_STORAGE_KEY = "calendar-semester-start"
 
 function readSavedStart(): string {
-  if (typeof window === "undefined") return ""
+  if (typeof window === "undefined") return SEMESTER_START_DATE
   try {
-    return (
-      window.localStorage.getItem(START_STORAGE_KEY) ??
-      process.env.NEXT_PUBLIC_SEMESTER_START ??
-      ""
-    )
+    return window.localStorage.getItem(START_STORAGE_KEY) || SEMESTER_START_DATE
   } catch {
-    return process.env.NEXT_PUBLIC_SEMESTER_START ?? ""
+    return SEMESTER_START_DATE
   }
 }
 

@@ -16,6 +16,16 @@ import type { DayInfo, Period } from "@/types/timetable"
  */
 export const SEMESTER_WEEK_COUNT = 25
 
+/**
+ * Thứ Hai của tuần 1 — HK262 (HK2 2026–2027) khai giảng 11/01/2027 theo
+ * thông báo lịch học vụ năm học 2026–2027 của Trường ĐH Bách khoa. Khớp với
+ * pattern tuần trong file phân công: tuần 4–5 nghỉ = 01–14/02/2027 (Tết).
+ * Dùng làm mặc định cho dialog gửi lịch; đổi học kỳ thì sửa ở đây hoặc đặt
+ * biến NEXT_PUBLIC_SEMESTER_START.
+ */
+export const SEMESTER_START_DATE =
+  process.env.NEXT_PUBLIC_SEMESTER_START || "2027-01-11"
+
 /** 16 periods × 1 hour, 06:00 → 22:00 */
 export const PERIODS: Period[] = Array.from({ length: 16 }, (_, i) => {
   const h = i + 6
